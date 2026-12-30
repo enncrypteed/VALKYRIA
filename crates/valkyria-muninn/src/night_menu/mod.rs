@@ -74,7 +74,7 @@ pub(crate) fn native_backdrop(index: usize) -> (u64, u32, u32, Vec<u8>) {
     ];
     (valkyria_ui::overlay_ui::NATIVE_SCENES[index], 768, 432, IMAGES[index].to_vec())
 }
-pub(crate) const PROFILE_ICON: u64 = u64::from_be_bytes(*b"valkHead");
+pub(crate) const PROFILE_ICON: u64 = valkyria_ui::quad::PROFILE_SKIN_KEY;
 const PLAYER: u64 = u64::from_be_bytes(*b"nightAV1");
 type Uploads = Vec<(u64, Vec<u8>)>;
 
@@ -166,6 +166,9 @@ pub(crate) struct NightMenu {
     lights: Vec<glam::Vec3>,
     previous: Option<ClientWorld>,
     skin: Option<SkinCache>,
+    skin_owner: Option<[u8; 16]>,
+    online_owner: Option<String>,
+    next_skin_refresh: f64,
     slim: bool,
     look: [f32; 2],
     last: f64,
@@ -185,7 +188,8 @@ pub(crate) struct NightMenu {
 }
 impl NightMenu {
     pub fn remember_player(&mut self, id: [u8; 16], cache: &SkinCache) {
-        if let Some(skin) = cache.get(id).filter(|s| s.skin_rgba.len() == 64 * 64 * 4) {
+        if self.skin_owner == Some(id)
+            && let Some(skin) = cache.get(id).filter(|s| s.skin_rgba.len() == 64 * 64 * 4) {
             self.preview_cape=skin.cape_rgba.as_ref().map(|(rgba,_,_)|rgba.clone());
             self.last_skin = Some((skin.skin_rgba.clone(), skin.is_slim_alex));
         }
@@ -203,6 +207,7 @@ impl NightMenu {
         self.since = None;
         self.worn=Default::default();
         self.active_skin = None;
+        self.skin = None;
         self.next_world=0.;
         self.studio.stop();
         self.panel.open = false;
@@ -218,6 +223,11 @@ impl NightMenu {
     pub(crate) fn prepare_pack_reload(&self, frame: &mut FrameExtras) {
         if frame.reload_resource_packs.is_none() || self.since.is_none() {
             return;
+        }
+        if let Some(skin) = &self.active_skin
+            && !frame.keyed_ui_icon_uploads.iter().any(|(key, ..)| *key == PROFILE_ICON)
+        {
+            frame.keyed_ui_icon_uploads.push((PROFILE_ICON, 64, 64, skin.clone()));
         }
         let uploads = &mut frame.keyed_skin_uploads;
         if !uploads.iter().any(|(key, _)| *key == valley::GLOW) {
@@ -276,37 +286,49 @@ impl NightMenu {
             self.install_scene(world, selected, now);
         }
 
-        let custom = std::fs::read(std::env::var_os("VALK_STUDIO_SKIN").map(std::path::PathBuf::from)
-            .unwrap_or_else(|| crate::paths().valk.join("menu_skin.png")))
-            .ok()
-            .and_then(|bytes| skin::local(&bytes));
-        self.skin = None;
-        if self.last_skin.is_none() {self.preview_cape=None;}
-        let (rgba, slim) = custom.or_else(|| self.last_skin.clone()).unwrap_or_else(|| {
-            let mut cache = if online {
-                SkinCache::new(crate::paths().valk.join("skins"))
-            } else {
-                SkinCache::new_offline(crate::paths().valk.join("skins"))
-            };
-            if let Some(id) = valkyria_auth::strip_uuid_dashes(uuid)
-                .ok()
-                .and_then(|s| u128::from_str_radix(&s, 16).ok())
-            {
-                cache.request_skin(id.to_be_bytes());
-                if let Some((_, skin)) = cache.poll_ready().pop() {
-                    self.preview_cape=skin.cape_rgba.map(|(rgba,_,_)|rgba);
-                    return (skin.skin_rgba, skin.is_slim_alex);
-                }
-                if cache.in_flight_count() != 0 {
-                    self.skin = Some(cache);
-                }
-            }
-            skin::guest()
-        });
-        self.slim = slim;
         uploads.push((valley::GLOW, valley::glow_texture()));
+        self.select_player(uuid, online, now, uploads);
+    }
+
+    fn select_player(&mut self, uuid: &str, online: bool, now: f64, uploads: &mut Uploads) {
+        let owner = valkyria_auth::strip_uuid_dashes(uuid).ok()
+            .and_then(|id| u128::from_str_radix(&id, 16).ok()).map(u128::to_be_bytes);
+        if self.skin_owner != owner || self.online_owner.is_some() != online {
+            self.last_skin = None;
+            self.preview_cape = None;
+        }
+        self.online_owner = online.then(|| uuid.to_owned());
+        self.skin_owner = owner;
+        self.skin = None;
+        self.next_skin_refresh = now + 180.;
+        let custom = std::env::var_os("VALK_STUDIO_SKIN").map(std::path::PathBuf::from)
+            .or_else(|| (!online).then(|| crate::paths().valk.join("menu_skin.png")))
+            .and_then(|path| std::fs::read(path).ok())
+            .and_then(|bytes| skin::local(&bytes));
+        let (rgba, slim) = if let Some(local) = custom {
+            self.preview_cape = None;
+            local
+        } else if let Some(id) = owner {
+            let dir = crate::paths().valk.join("skins");
+            let mut cache = if online { SkinCache::new(dir) } else { SkinCache::new_offline(dir) };
+            if online {
+                cache.request_account_skin(id, None);
+            } else {
+                cache.request_skin(id);
+            }
+            if let Some((_, skin)) = cache.poll_ready().pop() {
+                self.preview_cape = skin.cape_rgba.map(|(pixels, _, _)| pixels);
+                self.last_skin = Some((skin.skin_rgba, skin.is_slim_alex));
+            }
+            if online { self.skin = Some(cache); }
+            self.last_skin.clone().unwrap_or_else(skin::guest)
+        } else {
+            skin::guest()
+        };
+        self.slim = slim;
         uploads.push((PLAYER, rgba));
     }
+
     pub(crate) fn title_click(
         &mut self, res: ScaledResolution, input: &FrameInput, blocked: bool,
     ) -> Option<MainMenuAction> {
@@ -424,14 +446,17 @@ impl NightMenu {
         show_controls: bool,
     ) -> FrameExtras {
         self.portrait.clear();
-        if let Some(cache) = &mut self.skin {
-            if let Some((_, skin)) = cache.poll_ready().pop() {
-                self.preview_cape=skin.cape_rgba.map(|(rgba,_,_)|rgba);
-                self.slim = skin.is_slim_alex;
-                uploads.push((PLAYER, skin.skin_rgba));
+        if let (Some(cache), Some(id)) = (&mut self.skin, self.skin_owner) {
+            cache.check_account_update(id);
+            if now >= self.next_skin_refresh {
+                cache.request_account_skin(id, None);
+                self.next_skin_refresh = now + 180.;
             }
-            if cache.in_flight_count() == 0 {
-                self.skin = None;
+            if let Some((_, skin)) = cache.poll_ready().into_iter().rev().find(|(owner, _)| *owner == id) {
+                self.preview_cape = skin.cape_rgba.map(|(pixels, _, _)| pixels);
+                self.slim = skin.is_slim_alex;
+                self.last_skin = Some((skin.skin_rgba.clone(), self.slim));
+                uploads.push((PLAYER, skin.skin_rgba));
             }
         }
         let delta_secs = (now - self.last).clamp(0., 0.1) as f32;
@@ -634,6 +659,10 @@ impl AppController {
                 .unwrap_or_else(|| valkyria_auth::offline_uuid(&self.username));
             self.night_menu
                 .enter(world, now, &uuid, self.online_session.is_some(), &mut uploads);
+        } else if self.night_menu.online_owner.as_deref() != self.online_session.as_ref().map(|s| s.uuid.as_str()) {
+            let uuid = self.online_session.as_ref().map(|s| s.uuid.clone())
+                .unwrap_or_else(|| valkyria_auth::offline_uuid(&self.username));
+            self.night_menu.select_player(&uuid, self.online_session.is_some(), now, &mut uploads);
         }
 
         let prefs = &self.session_input.overlay.store.prefs;

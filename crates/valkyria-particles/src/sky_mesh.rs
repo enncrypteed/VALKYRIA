@@ -550,11 +550,8 @@ pub fn build_sky_upper_dome_mesh(
 ///
 /// Drawn **AFTER** Sun, Moon, and Stars so celestials are cleanly clipped at `horizon_y`
 /// (`63.0` default Overworld, `0.0` Superflat):
-/// - When `cam_pos[1] >= horizon_y`: emits the horizon-depressed lower void hemisphere
-///   (`elev_rim = atan2(-(cam_y - horizon_y), 384.0)`, matching vanilla `glSkyList2`'s `384`-block
-///   horizontal span translated by `-(cam_y - horizon_y)`), blending smoothly from `sky.fog_rgb`
-///   at the rim into vanilla's dark void tint `(sky.r * 0.2 + 0.04, sky.g * 0.2 + 0.04,
-///   sky.b * 0.6 + 0.1)` and deeper nadir.
+/// - Above the horizon the 1.8.9 VBO path leaves the fog clear color visible.
+///   The cap uses that color to occlude celestials without adding a blue gradient.
 /// - When `cam_pos[1] < horizon_y`: emits the pure-black (`[0, 0, 0, 1]`) sub-horizon void plane
 ///   (`glSkyList2` translated `+12.0` -> `y_rel = -4.0`) and rising deep-void curtain
 ///   (`-(d0 + 65.0)` from `RenderGlobal.java:1144-1167`).
@@ -573,25 +570,19 @@ pub fn build_sky_void_hemisphere_mesh(
     let [cx, cy, cz] = cam_pos;
     let d0 = cy - horizon_y;
 
-    let (elev_rim, rim_col, mid_col, nadir_col) = if d0 < 0.0 {
+    let (elev_rim, cap_color) = if d0 < 0.0 {
         // `RenderGlobal.java:1128-1168`: pure-black sub-horizon plane (`y_rel = -4.0`
         // across 384 blocks) + rising black void box wall (`y = -(d0 + 65.0)` when deep below world).
         let plane_elev = (-4.0_f32).atan2(VANILLA_SKY_PLANE_RADIUS);
         let box_top = -(d0 + 65.0);
         let rim = box_top.atan2(1.0).max(plane_elev);
         let black = [0.0_f32, 0.0, 0.0, 1.0];
-        (rim, black, black, black)
+        (rim, black)
     } else {
-        // `RenderGlobal.java:1170-1179`: dark lower void hemisphere shifted down by
-        // `-(camY - horizon)`.
         let rim = (-d0).atan2(VANILLA_SKY_PLANE_RADIUS);
-        let horizon_col = [sky.fog_rgb[0], sky.fog_rgb[1], sky.fog_rgb[2], 1.0];
-        let void_r = (sky.sky_rgb[0] * 0.2 + 0.04).clamp(0.0, 1.0);
-        let void_g = (sky.sky_rgb[1] * 0.2 + 0.04).clamp(0.0, 1.0);
-        let void_b = (sky.sky_rgb[2] * 0.6 + 0.1).clamp(0.0, 1.0);
-        let lower_mid_col = [void_r, void_g, void_b, 1.0];
-        let nadir = [void_r * 0.25, void_g * 0.25, void_b * 0.25, 1.0];
-        (rim, horizon_col, lower_mid_col, nadir)
+        let [red, green, blue] = sky.fog_rgb;
+        let fog = [red, green, blue, 1.0];
+        (rim, fog)
     };
 
     let elev_mid = elev_rim + (-std::f32::consts::FRAC_PI_2 - elev_rim) * (20.0 / 90.0);
@@ -602,8 +593,8 @@ pub fn build_sky_void_hemisphere_mesh(
 
     let ring_lut = sky_ring_16_sin_cos();
     let ring_specs: [(f32, [f32; 4], f32); 2] = [
-        (elev_rim, rim_col, 0.5),
-        (elev_mid, mid_col, 0.75),
+        (elev_rim, cap_color, 0.5),
+        (elev_mid, cap_color, 0.75),
     ];
     for (elev, col, v_coord) in ring_specs {
         let (sin_e, cos_e) = elev.sin_cos();
@@ -623,7 +614,7 @@ pub fn build_sky_void_hemisphere_mesh(
     verts.push(ParticleVertex {
         pos: [cx, cy - r, cz],
         uv: [0.5, 1.0],
-        color: nadir_col,
+        color: cap_color,
     });
 
     let seg = SEGMENTS as u32;
@@ -2207,7 +2198,7 @@ mod tests {
     }
 
     #[test]
-    fn sky_dome_and_void_mesh_covers_upper_sky_and_darker_lower_void_inward() {
+    fn sky_dome_and_void_mesh_match_zenith_and_fog_colors_inward() {
         let cam = [0.0, 70.0, 0.0];
         let noon = compute_sky_189(6_000, 0.0);
         let mut verts = Vec::new();
@@ -2219,13 +2210,13 @@ mod tests {
         assert_eq!(indices.len(), 288);
         assert!(indices.iter().all(|&i| (i as usize) < verts.len()));
 
-        // Zenith matches sky_rgb, nadir is darker void below camera.
+        // Above the horizon the bottom of the sky matches the fog clear color.
         let zenith = verts[0];
         let nadir = *verts.last().unwrap();
         assert!((zenith.pos[1] - (cam[1] + 100.0)).abs() < 1e-4);
         assert!((nadir.pos[1] - (cam[1] - 100.0)).abs() < 1e-4);
         assert!((zenith.color[2] - noon.sky_rgb[2]).abs() < 1e-5);
-        assert!(nadir.color[2] < zenith.color[2] * 0.35);
+        assert_eq!(nadir.color[..3], noon.fog_rgb);
 
         // Every triangle lies on the 100-block sphere and faces inward toward `cam`.
         for tri in indices.chunks_exact(3) {
@@ -2477,8 +2468,8 @@ mod tests {
         build_sky_void_hemisphere_mesh(cam, &noon, 63.0, &mut ow_v, &mut ow_i);
         assert_eq!(ow_v.len(), 33);
         assert_eq!(ow_i.len(), 144);
-        let expected_void_b = (noon.sky_rgb[2] * 0.6 + 0.1).clamp(0.0, 1.0);
-        assert!((ow_v[16].color[2] - expected_void_b).abs() < 1e-5);
+        let [red, green, blue] = noon.fog_rgb;
+        assert!(ow_v.iter().all(|v| v.color == [red, green, blue, 1.0]));
         assert!(ow_v[0].pos[1] < cam[1], "rim must depress below eye level when cam_y > horizon_y");
         for tri in ow_i.chunks_exact(3) {
             let p0 = Vec3::from(ow_v[tri[0] as usize].pos);

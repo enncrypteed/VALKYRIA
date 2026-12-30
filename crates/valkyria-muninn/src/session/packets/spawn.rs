@@ -37,7 +37,9 @@ impl GameSession {
         }
         self.apply_raw_entity_metadata(entity_id, metadata);
         if Some(uuid) == self.local_skin_uuid() {
-            self.skin_cache.request_skin(uuid);
+            if self.skin_cache.get(uuid).is_none() {
+                self.skin_cache.request_account_skin(uuid, None);
+            }
         } else {
             self.skin_cache.request_remote_skin(uuid, None);
         }

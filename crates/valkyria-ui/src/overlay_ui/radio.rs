@@ -1,3 +1,7 @@
+mod atlas;
+mod places;
+use places::{PLACES, Pick};
+
 use super::{
     DARK_INK, HitAction, HitRegion, INK, INK_2, OverlayInput, OverlayUiState, WHITE,
     canvas::Canvas,
@@ -19,6 +23,7 @@ pub enum Request {
     Countries,
     List(String),
     Search(String),
+    Area(&'static str),
     Play(String),
     Toggle,
     Stop,
@@ -30,6 +35,7 @@ pub enum Action {
     Locate,
     ToggleMap,
     Country(usize),
+    City(usize),
     Station(usize),
 
     Stop,
@@ -51,6 +57,7 @@ pub struct Radio {
     pub focus: bool,
     pub drawer: bool,
     panel: Rect,
+    picks: Vec<(Rect, Pick)>,
     volume_rect: Rect,
     volume_drag: bool,
     pub pin: Option<[f32; 2]>,
@@ -87,6 +94,7 @@ impl Default for Radio {
             focus: false,
             drawer: false,
             panel: [0.; 4],
+            picks: Vec::new(),
             volume_rect: [0.; 4],
             volume_drag: false,
             pin: None,
@@ -97,11 +105,11 @@ impl Default for Radio {
             local: None,
             marker: None,
             radius: 16.,
-            center: [14., 28.],
-            zoom: 1.,
+            center: [13., 48.],
+            zoom: 5.2,
             bounds: [0.; 4],
             ready: false,
-            target_zoom: 1.,
+            target_zoom: 5.2,
             anchor: [0.; 2],
             list_area: [0.; 4],
             row_scroll: 0.,
@@ -146,6 +154,9 @@ pub(super) fn apply(rt: &mut OverlayRuntime, a: Action) {
         Action::Drawer => {
             r.map = true;
             r.drawer = !r.drawer;
+            if r.drawer {
+                r.query.clear();
+            }
             r.row_scroll = r.offset[1] as f32;
             r.focus = r.drawer;
             r.drag = None;
@@ -157,7 +168,7 @@ pub(super) fn apply(rt: &mut OverlayRuntime, a: Action) {
                 r.bound();
                 r.map = true;
                 r.drawer = false;
-                r.target_zoom = r.zoom.max(3.);
+                r.target_zoom = r.zoom.max(14.);
                 r.anchor = [0.; 2];
             } else {
                 r.drawer = true;
@@ -171,11 +182,17 @@ pub(super) fn apply(rt: &mut OverlayRuntime, a: Action) {
             r.drag = None;
         }
         Action::Search => r.focus = true,
+        Action::City(i) => r.open_city(i),
         Action::Country(i) if i < r.countries.len() => {
             r.selected = i;
             r.map = true;
             r.drawer = true;
             r.query.clear();
+            if i == 0 {
+                r.world_view();
+            } else {
+                r.center_on_country(i);
+            }
             r.load(Request::List(r.countries[i].1.clone()));
         }
         Action::Station(i) if i < r.stations.len() => {
@@ -190,7 +207,7 @@ pub(super) fn apply(rt: &mut OverlayRuntime, a: Action) {
                 r.center = coord;
                 r.bound();
                 r.anchor = [0.; 2];
-                r.target_zoom = r.zoom.max(3.);
+                r.target_zoom = r.zoom.max(14.);
             }
             r.drawer = false;
             r.map = true;
@@ -204,23 +221,19 @@ pub(super) fn apply(rt: &mut OverlayRuntime, a: Action) {
             r.pin = None;
             r.status.clear();
         }
-        Action::Go
-            if !r.query.trim().is_empty()
-                && r.points.iter().any(|pt| {
-                    pt.city.eq_ignore_ascii_case(r.query.trim()) && pt.city != pt.station.country
-                }) =>
-        {
-            let i = r
-                .points
-                .iter()
-                .position(|pt| pt.city.eq_ignore_ascii_case(r.query.trim()))
-                .unwrap();
-            r.map = true;
-            r.select_place(i);
-        }
         Action::Go | Action::Reload => {
             r.map = true;
-            if a == Action::Reload && !r.stations.is_empty() {
+            if a == Action::Go
+                && !r.query.trim().is_empty()
+                && let Some(i) = PLACES
+                    .iter()
+                    .position(|p| p.city && p.name.eq_ignore_ascii_case(r.query.trim()))
+            {
+                r.open_city(i);
+                rt.invalidate();
+                return;
+            }
+            if a == Action::Reload && (!r.stations.is_empty() || r.local.is_some()) {
                 r.query.clear();
                 r.selected = 0;
                 r.offset[0] = 0;
@@ -235,6 +248,7 @@ pub(super) fn apply(rt: &mut OverlayRuntime, a: Action) {
             }) {
                 r.selected = i;
                 r.offset[0] = i;
+                r.center_on_country(i);
                 r.load(Request::List(r.countries[i].1.clone()));
             } else if r.query.trim().is_empty() {
                 r.load(Request::List(r.countries[r.selected].1.clone()));
@@ -347,10 +361,25 @@ pub(super) fn input(rt: &mut OverlayRuntime, ui: &OverlayUiState, i: &OverlayInp
             rt.invalidate();
             return true;
         }
+        if i.left_pressed
+            && over
+            && let Some(pick @ (Pick::World | Pick::Zoom(_))) = r.pick(cursor)
+        {
+            r.pick_map(pick);
+            rt.invalidate();
+            return true;
+        }
         if i.left_pressed && over {
             r.focus = false;
             r.target_zoom = r.zoom;
-            r.drag = Some((cursor, r.center));
+            if i.left_released || !i.left_down {
+                if let Some(pick) = r.pick(cursor) {
+                    r.pick_map(pick);
+                }
+                rt.invalidate();
+            } else {
+                r.drag = Some((cursor, r.center));
+            }
             return true;
         }
         if let Some(([sx, sy], [lon, lat])) = r.drag {
@@ -360,8 +389,8 @@ pub(super) fn input(rt: &mut OverlayRuntime, ui: &OverlayUiState, i: &OverlayInp
                 r.drag = None;
                 if over {
                     if dx.hypot(dy) < 5. {
-                        if let Some(n) = r.nearest(cursor) {
-                            r.tune(n, true);
+                        if let Some(pick) = r.pick(cursor) {
+                            r.pick_map(pick);
                         }
                     } else if r.playing.is_none()
                         && let Some(n) = r.under_ring()
@@ -445,7 +474,14 @@ fn label(c: &mut Canvas<'_>, [x, y, w, h]: Rect, text: &str, px: f32, color: [f3
     while end > 0 && c.measure(px, true, c.modern_menu, &text[..end]) > w {
         end = text[..end].char_indices().last().unwrap().0;
     }
-    c.label(x,y+(h-px)*0.5,px,super::canvas::LabelRole::Label,&text[..end],color);
+    c.label(
+        x,
+        y + (h - px) * 0.5,
+        px,
+        super::canvas::LabelRole::Label,
+        &text[..end],
+        color,
+    );
 }
 // Both menu styles supply the same content rectangle, below their header.
 pub(super) fn draw(
@@ -510,7 +546,10 @@ pub(super) fn draw(
     r.panel = [x, oy, rail, h];
     r.radius = 17. * s;
     ui.live_preview = r.advance(dt, rt.store.prefs.reduce_motion);
+    let theme = c.light;
+    c.light = false;
     r.draw_map(c, if r.drawer { [-100., -100.] } else { mouse }, s, accent);
+    c.light = theme;
     if !r.drawer {
         r.list_area = [0.; 4];
         return;
@@ -532,11 +571,17 @@ pub(super) fn draw(
     );
     let query = if r.focus {
         format!("{}|", r.query)
-
     } else {
         r.query.clone()
     };
-    super::icons::draw_icon(c,super::icons::IconKind::Search,left+17.*s,oy+30.*s,16.*s,INK_2);
+    super::icons::draw_icon(
+        c,
+        super::icons::IconKind::Search,
+        left + 17. * s,
+        oy + 30. * s,
+        16. * s,
+        INK_2,
+    );
     label(
         c,
         [left + 32. * s, oy + 12. * s, width - 98. * s, 36. * s],
@@ -570,6 +615,59 @@ pub(super) fn draw(
         },
         false,
     );
+    if r.focus && r.query.trim().chars().count() >= 2 {
+        let term = r.query.trim().to_ascii_lowercase();
+        let cities: Vec<_> = PLACES
+            .iter()
+            .enumerate()
+            .filter(|(_, city)| {
+                city.city
+                    && city
+                        .name
+                        .get(..term.len())
+                        .is_some_and(|p| p.eq_ignore_ascii_case(&term))
+            })
+            .take(7)
+            .collect();
+        if !cities.is_empty() {
+            label(
+                c,
+                [left, oy + 95. * s, width, 36. * s],
+                "Cities",
+                17. * s,
+                WHITE,
+            );
+            r.list_area = [0.; 4];
+            for (row, (index, city)) in cities.into_iter().enumerate() {
+                let yy = oy + (136. + row as f32 * 44.) * s;
+                if yy + 41. * s > bottom {
+                    break;
+                }
+                button(
+                    c,
+                    [left, yy, width, 39. * s],
+                    action(Action::City(index)),
+                    "",
+                    false,
+                );
+                label(
+                    c,
+                    [left + 12. * s, yy, width - 66. * s, 39. * s],
+                    city.name,
+                    15. * s,
+                    WHITE,
+                );
+                label(
+                    c,
+                    [left + width - 39. * s, yy, 37. * s, 39. * s],
+                    city.country,
+                    13. * s,
+                    INK_2,
+                );
+            }
+            return;
+        }
+    }
     let title = if !r.map {
         "Countries"
     } else {
@@ -812,6 +910,49 @@ pub struct Point {
     pub station: Station,
 }
 impl Radio {
+    pub fn world_view(&mut self) {
+        self.pick_map(Pick::World);
+    }
+
+    pub fn city_for_station([lon, lat]: [f32; 2], country: &str) -> Option<&'static str> {
+        static CITIES: std::sync::LazyLock<Vec<&places::Place>> = std::sync::LazyLock::new(|| {
+            let mut rows: Vec<_> = PLACES.iter().filter(|p| p.city).collect();
+            rows.sort_by(|a, b| a.coord[1].total_cmp(&b.coord[1]));
+            rows
+        });
+        let start = CITIES.partition_point(|p| p.coord[1] < lat - 0.6);
+        let mut nearest = None;
+        let mut best = 0.36;
+        let k = lat.to_radians().cos();
+        for p in &CITIES[start..] {
+            let [x, y] = p.coord;
+            if y > lat + 0.6 {
+                break;
+            }
+            if !country.is_empty() && !p.country.eq_ignore_ascii_case(country) {
+                continue;
+            }
+            let dx = (lon - x + 180.).rem_euclid(360.) - 180.;
+            let dist = (dx * k).powi(2) + (lat - y).powi(2);
+            if dist < best {
+                best = dist;
+                nearest = Some(p.name);
+            }
+        }
+        nearest
+    }
+
+    pub fn show_city(&mut self, name: &str) -> bool {
+        if let Some(i) = PLACES
+            .iter()
+            .position(|p| p.city && p.name.eq_ignore_ascii_case(name.trim()))
+        {
+            self.open_city(i);
+            return true;
+        }
+        false
+    }
+
     pub fn add_points(&mut self, points: Vec<Point>) {
         self.ready = true;
         let mut seen: std::collections::HashSet<_> = self
@@ -848,7 +989,7 @@ impl Radio {
     }
     fn scroll_globe(&mut self, anchor: [f32; 2], step: f32) {
         self.anchor = anchor;
-        self.target_zoom = (self.target_zoom * 1.22_f32.powf(step)).clamp(1., 96.);
+        self.target_zoom = (self.target_zoom * 1.22_f32.powf(step)).clamp(1., 256.);
     }
     fn advance(&mut self, dt: f32, reduced: bool) -> bool {
         let ease = if reduced {
@@ -872,7 +1013,7 @@ impl Radio {
     }
     fn zoom_at(&mut self, [dx, dy]: [f32; 2], step: f32) {
         let old = self.scale();
-        self.zoom = (self.zoom * 1.35_f32.powf(step)).clamp(1., 96.);
+        self.zoom = (self.zoom * 1.35_f32.powf(step)).clamp(1., 256.);
         let new = self.scale();
         if new == old || dx.hypot(dy) >= old.min(new) {
             return;
@@ -935,6 +1076,7 @@ impl Radio {
             true,
         ))
     }
+    #[cfg(test)]
     fn nearest(&self, [mx, my]: [f32; 2]) -> Option<usize> {
         self.closest([mx, my], (self.radius * 0.7).max(7.))
     }
@@ -977,7 +1119,7 @@ impl Radio {
     pub fn select_place(&mut self, i: usize) {
         let p = &self.points[i];
         self.center = p.coord;
-        self.zoom = self.zoom.max(3.);
+        self.zoom = self.zoom.max(14.);
         self.target_zoom = self.zoom;
         self.bound();
         let p = &self.points[i];
@@ -1001,58 +1143,28 @@ impl Radio {
         }
         nearby.sort_by(|a, b| a.0.total_cmp(&b.0));
         self.stations = nearby.into_iter().map(|(_, v)| v.station.clone()).collect();
-    }
-    // Natural Earth 1:50m coastlines and national boundaries. Endpoints
-    // are quantized unit vectors, allowing a single rotation per frame.
-    fn borders(&self, c: &mut Canvas<'_>, s: f32, accent: [f32; 4], corner: f32) {
-        let [x, y, w, h] = self.bounds;
-        let r = self.scale();
-        let data: &[u8] = if self.zoom < 2.8 {
-            include_bytes!("radio_world.bin")
+        self.message = if !self.ready {
+            "Locating stations..."
         } else {
-            include_bytes!("radio_region.bin")
-        };
-        let (sl, cl) = self.center[0].to_radians().sin_cos();
-        let (sp, cp) = self.center[1].to_radians().sin_cos();
-        let project = |v: &[u8]| {
-            let read = |i: usize| i16::from_le_bytes([v[i], v[i + 1]]) as f32 / 32767.;
-            let (a, b, z) = (read(0), read(2), read(4));
-            let front = a * sl + z * cl;
-            (
-                x + w * 0.5 + r * (a * cl - z * sl),
-                y + h * 0.5 + r * (front * sp - b * cp),
-                b * sp + front * cp,
-            )
-        };
-        c.push_solid(|d| {
-            for segment in data.chunks_exact(13) {
-                let (ax, ay, az) = project(segment);
-                if az <= 0.01 || !inside_map(self.bounds, corner, ax, ay, s.max(1.)) {
-                    continue;
-                }
-                let (bx, by, bz) = project(&segment[6..]);
-                if bz <= 0.01 || !inside_map(self.bounds, corner, bx, by, s.max(1.)) {
-                    continue;
-                }
-                let coast = segment[12] == 0;
-                let opacity = (0.32 + 0.68 * az) * if coast { 0.84 } else { 0.89 };
-                d.push_solid_line(
-                    ax,
-                    ay,
-                    bx,
-                    by,
-                    (s * if coast { 1.08 } else { 1.18 }).max(1.),
-                    0.18 * s,
-                    if coast {
-                        alpha(accent, opacity * 0.77)
-                    } else {
-                        alpha(mix(accent, WHITE, 0.25), opacity * 0.87)
-                    },
-                );
-            }
-        });
+            "No mapped stations nearby"
+        }
+        .to_owned();
     }
-    fn draw_map(&self, c: &mut Canvas<'_>, mouse: [f32; 2], s: f32, accent: [f32; 4]) {
+    fn center_on_country(&mut self, i: usize) {
+        let code = self.countries[i].1.clone();
+        if let Some(p) = PLACES.iter().find(|p| !p.city && p.country == code) {
+            self.center = p.coord;
+            self.bound();
+            self.anchor = [0.; 2];
+            self.target_zoom = match code.as_str() {
+                "RU" | "CA" | "US" | "BR" | "AU" | "CN" | "IN" => 3.,
+                _ if p.rank >= 5 => 16.,
+                _ => 8.,
+            };
+        }
+    }
+
+    fn draw_map(&mut self, c: &mut Canvas<'_>, mouse: [f32; 2], s: f32, accent: [f32; 4]) {
         let [x, y, w, h] = self.bounds;
         let (cx, cy) = (x + w * 0.5, y + h * 0.5);
         let unit = self.scale();
@@ -1071,11 +1183,9 @@ impl Radio {
             },
         );
         let ocean = mix([0.003, 0.004, 0.009, 1.], accent, 0.012);
-        // Natural Earth land sampled at a stable dot spacing as the view zooms.
-        const LAND: &[u8; 518400] = include_bytes!("radio_land_mask.bin");
         let corner = (18. * s).min(w.min(h) * 0.5);
         c.push_solid(|d| {
-            let water = mix(ocean, accent, 0.044);
+            let water = [0.046, 0.093, 0.174, 1.];
             if unit >= w.hypot(h) * 0.5 + 1. {
                 // A single antialiased edge avoids a black seam at deep zoom.
                 d.push_rounded_rect(x, y, w, h, corner, water);
@@ -1103,124 +1213,16 @@ impl Radio {
                 );
                 map_disk(d, self.bounds, corner, cx, cy, unit, water);
             }
-            for i in 1..=28 {
-                let f = i as f32 / 28.;
-                map_disk(
-                    d,
-                    self.bounds,
-                    corner,
-                    cx - 0.2 * unit * f,
-                    cy - 0.27 * unit * f,
-                    unit * (1. - 0.65 * f),
-                    alpha(accent, 0.006),
-                );
-            }
-            // Sample fixed latitude rings, skipping longitudes outside the visible cap.
-            let (sp, cp) = self.center[1].to_radians().sin_cos();
-            // Use discrete levels so the dot grid stays anchored while zooming.
-            let level = ((unit / (290. * s)).log2() * 2.).round() * 0.5;
-            let step = 0.76 / 2_f32.powf(level);
-            let cap = ((w.hypot(h) * 0.5 / unit).min(1.)).asin();
-            let low = ((90. + self.center[1] - cap.to_degrees()) / step)
-                .floor()
-                .max(0.) as usize;
-            let high = ((90. + self.center[1] + cap.to_degrees()).min(180.) / step).ceil() as usize;
-            for row in low..high {
-                let lat = (row as f32 + 0.5) * step - 90.;
-                if lat.abs() >= 90. {
-                    continue;
-                }
-                let (sa, ca) = lat.to_radians().sin_cos();
-                let stride = 360. / (360. * ca / step).round().max(1.);
-                let half = if ca * cp < 0.00001 {
-                    180.
-                } else {
-                    ((cap.cos() - sa * sp) / (ca * cp))
-                        .clamp(-1., 1.)
-                        .acos()
-                        .to_degrees()
-                };
-                let start = ((self.center[0] - half) / stride).ceil() as i32;
-                let end = ((self.center[0] + half) / stride).floor() as i32;
-                let base = ((90. - lat) * 8.).floor().min(1439.) as usize * 2880;
-                for col in start..=end {
-                    let lon = col as f32 * stride;
-                    let k = base + ((lon + 180.).rem_euclid(360.) * 8.) as usize % 2880;
-                    if LAND[k / 8] & (1 << (k % 8)) == 0 {
-                        continue;
-                    }
-                    let (sn, cs) = (lon - self.center[0]).to_radians().sin_cos();
-                    let z = sa * sp + ca * cs * cp;
-                    if z <= 0.035 {
-                        continue;
-                    }
-                    let px = cx + unit * ca * sn;
-                    let py = cy - unit * (sa * cp - ca * cs * sp);
-                    if !inside_map(self.bounds, corner, px, py, 1.3 * s)
-                        || px < x + 5. * s
-                        || py < y + 5. * s
-                        || px > x + w - 5. * s
-                        || py > y + h - 5. * s
-                    {
-                        continue;
-                    }
-                    let light = (0.6 + 0.35 * z - 0.18 * (px - cx + py - cy) / unit).clamp(0.3, 1.);
-                    d.push_circle(
-                        px,
-                        py,
-                        (0.48 + 0.62 * z.sqrt()) * s,
-                        alpha(accent, light * 0.54),
-                    );
-                }
-            }
         });
-        self.borders(c, s, accent, corner);
-        let hover = if self.drag.is_none()
-            && (x..x + w).contains(&mouse[0])
-            && (y..y + h).contains(&mouse[1])
-        {
-            self.nearest(mouse)
+        atlas::draw(self, c, s, accent, corner);
+        self.annotations(c, mouse, s, accent);
+        let hover = if self.drag.is_none() {
+            self.pick(mouse)
         } else {
             None
         };
         let station_ink = mix(accent, WHITE, 0.30);
         c.push_solid(|d| {
-            let mut cells = std::collections::HashSet::new();
-            for point in &self.points {
-                let Some([px, py]) = self.locate(point.coord) else {
-                    continue;
-                };
-                if !inside_map(self.bounds, corner, px, py, 4.2 * s)
-                    || px < x + 7. * s
-                    || py < y + 7. * s
-                    || px > x + w - 7. * s
-                    || py > y + h - 7. * s
-                {
-                    continue;
-                }
-                let pitch = if self.zoom < 2. { 10. } else { 7. };
-                if !cells.insert((
-                    ((px - x) / (pitch * s)) as i32,
-                    ((py - y) / (pitch * s)) as i32,
-                )) {
-                    continue;
-                }
-                d.push_circle(px, py, 4.15 * s, ocean);
-                d.push_circle(px, py, 2.62 * s, station_ink);
-            }
-            if let Some(i) = hover.or(target)
-                && let Some([px, py]) = self.locate(self.points[i].coord)
-                && inside_map(self.bounds, corner, px, py, 4. * s)
-            {
-                d.push_clipped_glow(
-                    [px, py],
-                    15. * s,
-                    self.bounds,
-                    corner,
-                    alpha(station_ink, 0.46),
-                );
-                d.push_circle(px, py, 3.7 * s, station_ink);
-            }
             if let Some(([px, py], outside)) = self.indicator() {
                 d.push_clipped_glow([px, py], 22. * s, self.bounds, corner, alpha(accent, 0.65));
                 d.push_circle(px, py, if outside { 12. * s } else { 6. * s }, ocean);
@@ -1242,7 +1244,13 @@ impl Radio {
                     d.push_circle(px, py, 3.5 * s, WHITE);
                 }
             }
-            if self.playing.is_none() {
+            if self.playing.is_none()
+                && self.drag.is_some()
+                && !matches!(
+                    self.pick([cx, cy]),
+                    Some(Pick::Cluster(..) | Pick::Station(_))
+                )
+            {
                 let ink = if target.is_some() {
                     station_ink
                 } else {
@@ -1275,7 +1283,24 @@ impl Radio {
         c.push_solid(|d| {
             d.push_rounded_border(x, y, w, h, corner, false, alpha(accent, 0.42));
         });
-        let text = if let Some(i) = hover.or(if self.drag.is_some() { target } else { None }) {
+        let text = if let Some(Pick::Cluster(index, n)) = hover {
+            format!(
+                "{}  /  {n} stations  /  {}",
+                self.points[index].city,
+                if self.zoom >= 36. {
+                    "Show nearby"
+                } else {
+                    "Zoom in"
+                }
+            )
+        } else if let Some(Pick::Place(i)) = hover {
+            format!(
+                "{} · {}  /  Nearby stations",
+                PLACES[i].name, PLACES[i].country
+            )
+        } else if let Some(Pick::Station(i)) =
+            hover.or_else(|| self.drag.and(target).map(Pick::Station))
+        {
             format!(
                 "{}  /  {}",
                 self.points[i].city, self.points[i].station.name
@@ -1287,19 +1312,21 @@ impl Radio {
         } else {
             return;
         };
-        c.push_solid(|d| {
-            d.push_rounded_rect(
-                x + 10. * s,
-                y + h - 39. * s,
-                w - 20. * s,
-                30. * s,
-                8. * s,
-                [0.004, 0.01, 0.018, 0.9],
-            )
-        });
+        let width = (c.measure(14. * s, true, c.modern_menu, &text) + 30. * s)
+            .min(w - 402. * s)
+            .max(1.);
+        let tx = cx - width / 2.;
+        let ty = y + h - 49. * s;
+        c.panel(
+            [tx, ty, width, 34. * s],
+            9. * s,
+            s,
+            [0.024, 0.034, 0.07, 0.96],
+            alpha(WHITE, 0.2),
+        );
         label(
             c,
-            [x + 20. * s, y + h - 39. * s, w - 40. * s, 30. * s],
+            [tx + 15. * s, ty, width - 27. * s, 34. * s],
             &text,
             14. * s,
             WHITE,
@@ -1310,6 +1337,7 @@ impl Radio {
 fn station_map_zoom_pan_and_pick() {
     let mut r = Radio::default();
     r.bounds = [10., 10., 600., 300.];
+    r.pick_map(Pick::World);
     let p = Point {
         coord: [20., 40.],
         city: "Test".into(),
@@ -1348,6 +1376,7 @@ fn station_map_zoom_pan_and_pick() {
 fn globe_scroll_and_drag_keep_geography_under_cursor() {
     let mut r = Radio::default();
     r.bounds = [0., 0., 900., 600.];
+    r.pick_map(Pick::World);
     let place = [35., 49.];
     let [x, y] = r.locate(place).unwrap();
     r.scroll_globe([x - 450., y - 300.], 2.);
@@ -1405,7 +1434,7 @@ fn pin_survives_drag_and_header_volume_controls() {
     assert_eq!(rt.radio.volume, 80);
     rt.radio.scroll_globe([0.; 2], 40.);
     rt.radio.advance(0., true);
-    assert!((rt.radio.zoom - 96.).abs() < 0.01);
+    assert!((rt.radio.zoom - 256.).abs() < 0.01);
     apply(&mut rt, Action::Stop);
     assert!(rt.radio.indicator().is_none());
 }
@@ -1483,5 +1512,123 @@ fn globe_layers_respect_rounded_corners() {
                 .iter()
                 .all(|v| inside_map(bounds, 18., v.pos[0], v.pos[1], -0.01))
         );
+    }
+}
+
+#[cfg(test)]
+mod atlas_tests {
+    use super::*;
+
+    fn station(name: &str, coord: [f32; 2]) -> Point {
+        Point {
+            coord,
+            city: "Budapest".into(),
+            station: Station {
+                coord: Some(coord),
+                name: name.into(),
+                country: "Hungary".into(),
+                stream: name.into(),
+                detail: "AAC".into(),
+            },
+        }
+    }
+
+    #[test]
+    fn search_offline_then_load_stations_by_distance() {
+        let mut rt = OverlayRuntime::default();
+        rt.radio.query = "  BuDaPeSt ".into();
+        apply(&mut rt, Action::Go);
+        let r = &mut rt.radio;
+        assert!(r.drawer && r.map && !r.focus);
+        assert!(r.zoom >= 32. && r.stations.is_empty());
+        assert_eq!(r.local.as_deref(), Some("Budapest"));
+        assert!(matches!(r.queue.last(), Some(Request::Area("HU"))));
+        let coord = r.center;
+        r.add_points(vec![
+            station("Far", [19.32, 47.5]),
+            station("Here", coord),
+            station("Here", coord),
+            station("Other", [5., 0.]),
+        ]);
+        assert_eq!(r.stations.len(), 2);
+        assert_eq!(r.stations[0].name, "Here");
+        assert!(r.playing.is_none());
+        assert_eq!(Radio::city_for_station(coord, "hu"), Some("Budapest"));
+        assert_ne!(Radio::city_for_station(coord, "AT"), Some("Budapest"));
+        assert_eq!(
+            Radio::city_for_station([-0.11867, 51.50194], "GB"),
+            Some("London")
+        );
+        assert!(
+            PLACES
+                .iter()
+                .filter(|p| p.city && p.name == "London")
+                .count()
+                >= 2
+        );
+    }
+
+    #[test]
+    fn clustered_streams_expand_without_starting_playback() {
+        let mut r = Radio::default();
+        r.bounds = [0., 0., 900., 540.];
+        let pos = r.center;
+        r.add_points(vec![station("A", pos), station("B", pos)]);
+        let mut c = Canvas::new(None);
+        r.annotations(&mut c, [-1., -1.], 1., WHITE);
+        let hit = r.pick([450., 270.]).unwrap();
+        assert_eq!(hit, Pick::Cluster(0, 2));
+        r.pick_map(hit);
+        assert!(r.target_zoom > r.zoom && r.queue.is_empty());
+        r.zoom = 72.;
+        r.pick_map(hit);
+        assert!(r.drawer && r.stations.len() == 2 && r.queue.is_empty());
+        assert!(r.picks.iter().any(|(_, p)| *p == Pick::World));
+        r.world_view();
+        assert_eq!((r.zoom, r.target_zoom), (1., 1.));
+    }
+
+    #[test]
+    fn layers_clip_at_edges_across_antimeridian_and_poles() {
+        for center in [
+            [13., 48.],
+            [-179.98, 60.],
+            [179.95, -18.],
+            [60., 89.9],
+            [40., -89.9],
+            [19.081, 47.502],
+        ] {
+            for zoom in [1., 2., 2.8, 5.2, 10., 31., 32., 72., 256.] {
+                let r = Radio {
+                    center,
+                    zoom,
+                    bounds: [12., 10., 900., 480.],
+                    ..Default::default()
+                };
+                let mut c = Canvas::new(None);
+                atlas::draw(&r, &mut c, 1., [0.6, 0.5, 0.9, 1.], 18.);
+                let mut vertices = 0;
+                for (_, list) in &c.batches.batches {
+                    vertices += list.vertices.len();
+                    for v in &list.vertices {
+                        assert!(
+                            inside_map(r.bounds, 18., v.pos[0], v.pos[1], -0.1),
+                            "{center:?} {zoom} {:?}",
+                            v.pos
+                        );
+                    }
+                    assert!(
+                        list.indices
+                            .iter()
+                            .all(|i| (*i as usize) < list.vertices.len())
+                    );
+                }
+                if center[0] == 13. {
+                    println!("atlas zoom {zoom} -> {vertices} vertices");
+                    assert!(vertices > 0);
+                }
+                assert!(vertices < 400_000);
+            }
+        }
     }
 }

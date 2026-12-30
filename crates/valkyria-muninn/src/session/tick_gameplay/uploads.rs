@@ -49,13 +49,20 @@ impl GameSession {
                     .push((skin_key, resolved.skin_rgba.clone()));
                 // Only upload into the 2D UI icon cache when this UUID is actually in the Tab list
                 // (or is the local player), preventing non-tab lobby NPCs from churning UI icons.
-                if is_local || self.tab_players.contains_key(&uuid) {
+                if is_local {
+                    self.queue_profile_skin(uuid, resolved.skin_rgba.clone());
+                } else if self.tab_players.contains_key(&uuid) {
                     let ui_key = tab_head_ui_icon_key(uuid);
                     self.uploaded_ui_icon_keys.insert(ui_key);
                     self.pending_keyed_ui_icon_uploads
                         .push((ui_key, 64, 64, resolved.skin_rgba.clone()));
                 }
                 if is_local {
+                    if resolved.cape_rgba.is_none() {
+                        self.self_has_cape = false;
+                        self.pending_custom_cape_rgba = None;
+                        self.uploaded_cape_keys.remove(&skin_key);
+                    }
                     self.self_slim_arms = resolved.is_slim_alex;
                     self.self_has_custom_skin = true;
                     self.extras.local_pixels = Some(resolved.skin_rgba.clone());

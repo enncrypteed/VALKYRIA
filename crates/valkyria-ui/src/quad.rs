@@ -789,6 +789,9 @@ pub fn unicode_char_advance(ch: char, force_unicode: bool) -> f32 {
 
 /// The base game's ASCII atlas is independent of the reloadable resource stack.
 pub const PIXEL_FONT_KEY: u64 = u64::from_be_bytes(*b"VlkPixel");
+
+/// Reserved for the active account so a busy server cannot evict its profile portrait.
+pub const PROFILE_SKIN_KEY: u64 = u64::from_be_bytes(*b"valkHead");
 static PIXEL_WIDTHS: std::sync::OnceLock<[f32; 256]> = std::sync::OnceLock::new();
 
 pub fn install_pixel_metrics(widths: [f32; 256]) {

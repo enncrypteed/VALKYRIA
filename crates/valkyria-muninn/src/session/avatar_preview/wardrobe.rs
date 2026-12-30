@@ -312,6 +312,11 @@ pub(super) fn frame(
     (ATLAS, 2 * N as u32, valkyria_ui::overlay_ui::wardrobe::ATLAS_HEIGHT as u32, atlas)
 }
 
+// Transparent hat pixels must not expose the inside of the opposite face.
+pub(super) fn faces_camera(n: Vec3, sy: f32, cy: f32, sp: f32, cp: f32) -> bool {
+    (n.z * cy - n.x * sy) * cp + n.y * sp > 0.
+}
+
 pub(super) fn raster<const SIDE: usize>(
     p: [Vec3; 3],
     uv: [Vec2; 3],

@@ -7,25 +7,16 @@ use valkyria_assets::skins::SkinCache;
 #[path = "../../../valkyria-muninn/src/night_menu/skin.rs"]
 mod skin;
 
+pub(super) fn account_id(id: &str) -> Option<[u8; 16]> {
+    let hex = valkyria_auth::strip_uuid_dashes(id.strip_prefix("ms:")?).ok()?;
+    Some(u128::from_str_radix(&hex, 16).ok()?.to_be_bytes())
+}
+
 fn local_skin(game: &Path, id: &str) -> Option<(Vec<u8>, bool)> {
-    if matches!(id, "guest" | "valk-guest") {
-        return None;
-    }
-    let path = game.join("valk/menu_skin.png");
-    if std::fs::metadata(&path).is_ok_and(|f| f.len() <= 1024 * 1024)
-        && let Ok(bytes) = std::fs::read(path)
-        && let Some(skin) = skin::local(&bytes)
-    {
-        return Some(skin);
-    }
-    let uuid = id.strip_prefix("ms:")?.replace('-', "");
-    if uuid.len() != 32 || !uuid.bytes().all(|v| v.is_ascii_hexdigit()) {
-        return None;
-    }
-    let id = u128::from_str_radix(&uuid, 16).ok()?.to_be_bytes();
+    let uuid = account_id(id)?;
     let cache = SkinCache::new_offline(game.join("valk/skins"));
-    let cached = cache.load_cached(id)?;
-    (cached.skin_rgba.len() == 64 * 64 * 4).then_some((cached.skin_rgba, cached.is_slim_alex))
+    let cached = cache.load_account_skin(uuid)?;
+    Some((cached.skin_rgba, cached.is_slim_alex))
 }
 
 pub(super) fn fitting_skin(game: &Path, id: &str, preview: bool) -> (Vec<u8>, bool) {
@@ -39,7 +30,7 @@ pub(super) fn fitting_skin(game: &Path, id: &str, preview: bool) -> (Vec<u8>, bo
     .unwrap_or_else(skin::guest)
 }
 
-fn skin_texture(ctx: &Context, data: &[u8]) -> TextureHandle {
+pub(super) fn skin_texture(ctx: &Context, data: &[u8]) -> TextureHandle {
     ctx.load_texture(
         "Valk greeter",
         ColorImage::from_rgba_unmultiplied([64, 64], data),

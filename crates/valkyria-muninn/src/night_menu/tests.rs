@@ -48,6 +48,7 @@ fn menu_pack_reload_only_requeues_active_textures_once() {
     frame.reload_resource_packs = Some(vec!["pack.zip".into()]);
     menu.prepare_pack_reload(&mut frame);
     menu.prepare_pack_reload(&mut frame);
+    assert_eq!(frame.keyed_ui_icon_uploads, vec![(PROFILE_ICON, 64, 64, current.clone())]);
     assert_eq!(frame.keyed_skin_uploads, vec![(valley::GLOW, valley::glow_texture()), (PLAYER, current)]);
 
     // An online skin may finish loading on the same frame as the switch.
@@ -813,6 +814,10 @@ fn render_night_menu() {
         ("mods_wardrobe_fit_small",4.,854,480,2),
         ("mods_wardrobe_fit_outfit",4.,1280,720,2),
         ("mods_wardrobe_fit_wings",4.,960,540,2),
+        ("mods_radio_world",4.,1280,720,2),
+        ("mods_radio_detail",4.,1440,810,2),
+        ("mods_radio_small",4.,854,480,2),
+        ("mods_radio_search",4.,1280,720,2),
         ("mods_radio_playing",4.,1280,720,2),
         ("mods_radio_violet",4.,1280,720,2),
         ("mods_radio_city",4.,1280,720,2),
@@ -1790,6 +1795,9 @@ fn render_night_menu() {
             }
             if name.starts_with("mods_radio"){rt.store.prefs.custom_accent=Some([184,155,255]);}
             if name.starts_with("mods_radio") {crate::radio::sample(&mut rt);rt.radio.map=name!="mods_radio_list";rt.radio.drawer=name=="mods_radio_list"||name=="mods_radio_city";
+                if name=="mods_radio_world" {rt.radio.world_view();}
+                if name=="mods_radio_detail" {rt.radio.show_city("Budapest");rt.radio.drawer=false;}
+                if name=="mods_radio_search" {rt.radio.query="Lon".into();rt.radio.focus=true;rt.radio.drawer=true;}
                 if (name=="mods_radio_city"||name=="mods_radio_playing") && let Some(i)=rt.radio.points.iter().position(|p|p.city=="Paris"){rt.radio.select_place(i);rt.radio.playing=rt.radio.stations.first().cloned();rt.radio.pin=Some(rt.radio.points[i].coord);rt.radio.status="Live".into();}
                 }
             if name.starts_with("mods_wardrobe") {

@@ -625,6 +625,7 @@ impl DynamicUiIconCache {
         pinned.insert(PINNED_TAB_HEAD_ALEX_ICON_KEY);
         pinned.insert(PINNED_MODERN_FONT_ATLAS_KEY);
         pinned.insert(valkyria_ui::quad::PIXEL_FONT_KEY);
+        pinned.insert(valkyria_ui::quad::PROFILE_SKIN_KEY);
         pinned.insert(valkyria_ui::menus::TITLE_WORLD_ATLAS);
         pinned.insert(valkyria_ui::details::RETICLE_KEY);
         Self {

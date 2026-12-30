@@ -36,7 +36,7 @@ pub(crate) struct AvatarPreview {
     catalog_cache: Option<Vec<u8>>,
     local_revision: usize,
     sample: Vec<u8>,
-    last: Option<(AvatarRequest, usize, usize, bool, Instant, AvatarInfo)>,
+    last: Option<(AvatarRequest, u64, u64, bool, Instant, AvatarInfo)>,
     verts: Vec<EntityVertex>,
     triangles: Vec<u32>,
     depth: Vec<f32>,
@@ -149,8 +149,15 @@ impl AvatarPreview {
         // Keep simulation time independent of the menu's render frequency.
         let fps = if req.outfit.is_some() { 30. } else { 60. };
         req.time = (req.time * fps).floor() / fps;
-        let key = skin.map_or(0, |s| s.as_ptr() as usize);
-        let cloth_key = cape.map_or(0, |s| s.as_ptr() as usize);
+        // A refreshed skin can reuse the previous allocation, even with motion disabled.
+        let fingerprint = |pixels: &[u8]| {
+            use std::hash::{DefaultHasher, Hasher};
+            let mut hash = DefaultHasher::new();
+            hash.write(pixels);
+            hash.finish()
+        };
+        let key = skin.map_or(0, fingerprint);
+        let cloth_key = cape.map_or(0, fingerprint);
         if let Some((prev, k, ck, arms, stamp, meta)) = self.last
             && req == prev
             && k == key
@@ -347,6 +354,9 @@ impl AvatarPreview {
             let p = v.map(|v| transform(v.pos));
             let uv = v.map(|v| Vec2::from(v.uv));
             let normal = Vec3::from(v[0].normal);
+            if !cape_part && !wardrobe::faces_camera(normal, sy, cy, sp, cp) {
+                continue;
+            }
             let shade = (0.76 + normal.y * 0.19 + (normal.z * cy - normal.x * sy) * 0.14
                 - (normal.x * cy + normal.z * sy) * 0.09)
                 .clamp(0.52, 1.05);
@@ -534,6 +544,30 @@ mod tests {
             .unwrap();
         assert!(!meta.missing_cape && !meta.sample_cape);
         assert_eq!(renderer.triangles.len(), vanilla);
+    }
+
+    #[test]
+    fn same_buffer_skin_change_updates_a_stationary_head() {
+        let mut renderer = AvatarPreview::default();
+        let mut meta = AvatarInfo::default();
+        let mut req = request();
+        req.id = ModId::SkinLayers;
+        req.head = true;
+        req.custom = false;
+        req.yaw = 0.;
+        let mut skin = vec![0; 64 * 64 * 4];
+        for y in 0..16 {
+            for x in 0..32 {
+                skin[(64*y+x)*4..(64*y+x)*4+4].copy_from_slice(&[244, 0, 0, 255]);
+            }
+        }
+        let first = renderer.frame(req, Some(&skin), false, None, &mut meta).unwrap().3;
+        assert!(first.chunks_exact(4).any(|p| p[0] > 128 && p[3] == 255));
+        assert!(renderer.frame(req, Some(&skin), false, None, &mut meta).is_none());
+        for pixel in skin.chunks_exact_mut(4) { pixel.swap(0, 2); }
+        let second = renderer.frame(req, Some(&skin), false, None, &mut meta).unwrap().3;
+        assert_ne!(first, second);
+        assert!(second.chunks_exact(4).any(|p| p[2] > 128 && p[3] == 255));
     }
 
     #[test]

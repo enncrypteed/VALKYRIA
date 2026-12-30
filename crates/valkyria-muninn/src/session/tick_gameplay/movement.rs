@@ -25,10 +25,7 @@ impl GameSession {
         self.physics.pitch = pitch_clamped;
         self.physics.tick_riding_or_sleeping_timers(phys_input);
         self.decay_camera_bob();
-        let base_walk = self.capabilities.walk_speed as f64;
-        let speed_attr = self.physics.ai_move_speed() as f64;
-        self.camera_fx
-            .tick_fov(speed_attr, base_walk, self.capabilities.is_flying, 0);
+        self.tick_view_fov(0);
         self.send_walking_packets(is_current_view);
     }
 
@@ -387,15 +384,30 @@ impl GameSession {
     }
 
     fn tick_active_fov(&mut self) {
-        let base_walk = self.capabilities.walk_speed as f64;
-        let speed_attr = self.physics.ai_move_speed() as f64;
         let bow_ticks = if self.usable_items.active_action() == ItemUseAction::Bow {
             self.usable_items.ticks_used().max(0) as u32
         } else {
             0
         };
-        self.camera_fx
-            .tick_fov(speed_attr, base_walk, self.capabilities.is_flying, bow_ticks);
+        self.tick_view_fov(bow_ticks);
+    }
+
+    fn tick_view_fov(&mut self, bow_ticks: u32) {
+        // EntityRenderer updates FOV from the view entity. A non-player camera
+        // eases back to 1.0 even while the spectator is flying or drawing a bow.
+        if self.camera_entity_id.is_some_and(|id| {
+            id != self.self_entity_id
+                && self.entities.get(id).is_some_and(|e| !matches!(e.kind, EntityKind::Player { .. }))
+        }) {
+            self.camera_fx.tick_fov(1.0, 1.0, false, 0);
+            return;
+        }
+        self.camera_fx.tick_fov(
+            self.physics.ai_move_speed() as f64,
+            self.capabilities.walk_speed as f64,
+            self.capabilities.is_flying,
+            bow_ticks,
+        );
     }
 
     fn send_walking_packets(&mut self, is_current_view: bool) {
@@ -449,5 +461,29 @@ impl GameSession {
         if self.camera_fx.camera_pitch.abs() < 1e-4 {
             self.camera_fx.camera_pitch = 0.0;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::session::wave3_parity_tests::make_test_session;
+
+    #[test]
+    fn spectator_camera_ignores_local_flight_and_bow_fov() {
+        let (mut game, _tx, _rx, _connected) = make_test_session();
+        game.capabilities.is_flying = true;
+        game.camera_fx.fov_modifier_hand = 1.1;
+        game.entities.spawn_mob(42, 30, 0, 2048, 0, 0, 0, 0, 0, 0, 0);
+        game.camera_entity_id = Some(42);
+        game.tick_view_fov(20);
+        assert_eq!(game.camera_fx.fov_modifier_hand_prev, 1.1);
+        assert!((game.camera_fx.fov_modifier_hand - 1.05).abs() < 1e-6);
+        for _ in 0..24 {
+            game.tick_view_fov(20);
+        }
+        assert!((game.camera_fx.fov_modifier_hand - 1.0).abs() < 1e-6);
+        game.camera_entity_id = None;
+        game.tick_view_fov(0);
+        assert!(game.camera_fx.fov_modifier_hand > 1.0);
     }
 }

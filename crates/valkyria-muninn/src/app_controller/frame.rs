@@ -385,7 +385,7 @@ impl LiveController for AppController {
                         None
                     }
                 });
-                if session.self_has_custom_skin && let Some(id) = session.local_skin_uuid() {
+                if session.is_singleplayer && session.self_has_custom_skin && let Some(id) = session.local_skin_uuid() {
                     self.night_menu.remember_player(id, &session.skin_cache);
                 }
                 let from_singleplayer = session.is_singleplayer;

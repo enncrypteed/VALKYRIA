@@ -914,6 +914,11 @@ impl eframe::App for Desktop {
         let was_preparing = self.session.setup.is_some();
         let was_playing = self.session.game.is_some();
         self.session.poll(ctx);
+        if self.preview.is_none() {
+            let login_finished = was_signing_in && self.session.login.is_none()
+                && self.session.notice.as_ref().is_some_and(|(_, error, _)| !error);
+            self.heads.poll(ctx, &self.session, login_finished);
+        }
         if self.preview.is_none() && self.session.game.is_some() && self.session.cfg.share_online {
             if self.session.online.is_none() {
                 self.session.online = counters::Online::start();

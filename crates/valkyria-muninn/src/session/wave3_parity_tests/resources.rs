@@ -314,7 +314,7 @@ fn singleplayer_profile_skin_uses_account_without_changing_world_identity() {
     assert!(game.self_has_custom_skin && game.self_slim_arms && game.self_has_cape);
     assert_eq!(game.extras.local_pixels.as_ref(), Some(&pixels));
     let key = tab_head_ui_icon_key(id);
-    assert_eq!(game.profile_icon(), Some(key));
+    assert_eq!(game.profile_icon(), Some(crate::night_menu::PROFILE_ICON));
     assert!(game.pending_keyed_ui_icon_uploads.iter().any(|(k,w,h,data)|
         *k==key && *w==64 && *h==64 && data==&pixels));
     game.pending_keyed_ui_icon_uploads.clear();
@@ -323,8 +323,10 @@ fn singleplayer_profile_skin_uses_account_without_changing_world_identity() {
     game.requeue_maps_and_skins();
     game.requeue_maps_and_skins();
     assert_eq!(game.pending_custom_cape_rgba, Some(cape));
-    assert_eq!(game.profile_icon(), Some(key));
-    assert_eq!(game.pending_keyed_ui_icon_uploads, vec![(key, 64, 64, pixels)]);
+    assert_eq!(game.profile_icon(), Some(crate::night_menu::PROFILE_ICON));
+    assert_eq!(game.pending_keyed_ui_icon_uploads, vec![
+        (key, 64, 64, pixels.clone()), (crate::night_menu::PROFILE_ICON, 64, 64, pixels)
+    ]);
     std::fs::remove_dir_all(dir).unwrap();
 }
 

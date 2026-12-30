@@ -286,61 +286,107 @@ pub fn semibold(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name("valk-semibold".into()))
 }
 
+type PlayerId = [u8; 16];
+
+struct ProfileImage {
+    pixels: Vec<u8>,
+    slim: bool,
+    texture: TextureHandle,
+}
+
 #[derive(Default)]
 pub(super) struct Heads {
-    profiles: std::collections::HashMap<String, Option<TextureHandle>>,
+    profiles: std::collections::HashMap<PlayerId, ProfileImage>,
+    missing: std::collections::HashMap<PlayerId, std::time::Instant>,
     guest: Option<TextureHandle>,
+    preview: Option<TextureHandle>,
+    cache: Option<valkyria_assets::skins::SkinCache>,
+    active: Option<PlayerId>,
+    refresh_at: Option<std::time::Instant>,
+    pending: Option<(PlayerId, Option<(String, bool)>)>,
+    revision: u64,
 }
 
 impl Heads {
-    fn load(p: &Painter, game: &std::path::Path, id: &str) -> Option<TextureHandle> {
-        let path = if cfg!(debug_assertions) && id == "preview" {
-            std::path::PathBuf::from(std::env::var_os("VALK_STUDIO_SKIN")?)
-        } else {
-            let uuid = id.strip_prefix("ms:")?.replace('-', "").to_ascii_lowercase();
-            if uuid.len() != 32 || !uuid.bytes().all(|b| b.is_ascii_hexdigit()) {
-                return None;
-            }
-            game.join("valk").join("skins").join(format!("{uuid}.png"))
-        };
-        if std::fs::metadata(&path).ok()?.len() > 1024 * 1024 {
-            return None;
+    pub(super) fn install(&mut self, ctx: &Context, id: PlayerId, pixels: Vec<u8>, slim: bool) {
+        if pixels.len() != 64 * 64 * 4 || self.profiles.get(&id)
+            .is_some_and(|old| old.slim == slim && old.pixels == pixels)
+        {
+            return;
         }
-        let bytes = std::fs::read(path).ok()?;
-        let reader = image::ImageReader::new(std::io::Cursor::new(&bytes))
-            .with_guessed_format()
-            .ok()?;
-        if !matches!(reader.into_dimensions().ok()?, (64, 32) | (64, 64)) {
-            return None;
-        }
-        let pixels = image::load_from_memory(&bytes).ok()?.into_rgba8();
-        let image = ColorImage::from_rgba_unmultiplied([64, pixels.height() as usize], &pixels);
-        Some(
-            p.ctx()
-                .load_texture("valk-profile", image, TextureOptions::NEAREST),
-        )
+        let texture = super::avatar3d::skin_texture(ctx, &pixels);
+        self.missing.remove(&id);
+        self.profiles.insert(id, ProfileImage { pixels, slim, texture });
+        self.revision += 1;
     }
-    pub(super) fn draw(
-        &mut self,
-        p: &Painter,
-        game: &std::path::Path,
-        id: &str,
-        pos: Pos2,
-    ) {
-        let texture = self.profiles
-            .entry(id.to_owned())
-            .or_insert_with(|| Self::load(p, game, id))
-            .as_ref()
-            .unwrap_or_else(|| self.guest.get_or_insert_with(|| super::avatar3d::guest_texture(p.ctx()).0));
-        let h = texture.size_vec2().y;
+
+    pub(super) fn poll(&mut self, ctx: &Context, session: &super::Session, login_finished: bool) {
+        use std::time::{Duration, Instant};
+        let now = Instant::now();
+        let active = session.active().and_then(|a| super::avatar3d::account_id(&a.id));
+        if active != self.active || login_finished || self.refresh_at.is_some_and(|t| now >= t) {
+            self.active = active;
+            self.pending = active.map(|id| {
+                let profile = session.active()
+                    .filter(|_| login_finished)
+                    .and_then(|a| session.accounts.as_ref()?.account_by_uuid(a.id.strip_prefix("ms:")?))
+                    .and_then(|a| Some((a.skin_url.clone()?,
+                        a.skin_variant.as_deref().is_some_and(|s| s.eq_ignore_ascii_case("slim")))));
+                (id, profile)
+            });
+            self.refresh_at = active.map(|_| now + Duration::from_secs(180));
+        }
+        if session.profiles.is_empty() && self.cache.is_none() { return; }
+        let cache = self.cache.get_or_insert_with(||
+            valkyria_assets::skins::SkinCache::new(session.game_root.join("valk/skins")));
+        if let Some(id) = active {
+            cache.check_account_update(id);
+            ctx.request_repaint_after(Duration::from_secs(2));
+        }
+        let mut ready = cache.poll_ready();
+        if self.pending.as_ref().is_some_and(|(id, _)| !cache.is_fetching(*id))
+            && let Some((id, hint)) = self.pending.take()
+        {
+            cache.request_account_skin(id, hint);
+            ready.extend(cache.poll_ready());
+        }
+        if cache.in_flight_count() != 0 {
+            ctx.request_repaint_after(Duration::from_millis(75));
+        }
+        for (uuid, skin) in ready {
+            self.install(ctx, uuid, skin.skin_rgba, skin.is_slim_alex);
+        }
+    }
+
+    pub(super) fn wardrobe_skin(&self, id: &str) -> Option<(u64, &[u8], bool)> {
+        let image = self.profiles.get(&super::avatar3d::account_id(id)?)?;
+        Some((self.revision, &image.pixels, image.slim))
+    }
+
+    pub(super) fn draw(&mut self, p: &Painter, game: &std::path::Path, id: &str, pos: Pos2) {
+        let uuid = super::avatar3d::account_id(id);
+        if let Some(uuid) = uuid && !self.profiles.contains_key(&uuid)
+            && self.missing.get(&uuid).is_none_or(|t| t.elapsed().as_secs() >= 3)
+        {
+            if let Some(skin) = self.cache.as_ref().and_then(|cache| cache.load_account_skin(uuid)) {
+                self.install(p.ctx(), uuid, skin.skin_rgba, skin.is_slim_alex);
+            } else {
+                self.missing.insert(uuid, std::time::Instant::now());
+            }
+        }
+        let texture = if cfg!(debug_assertions) && id == "preview" {
+            self.preview.get_or_insert_with(|| {
+                let (rgba, _) = super::avatar3d::fitting_skin(game, id, true);
+                super::avatar3d::skin_texture(p.ctx(), &rgba)
+            }).id()
+        } else if let Some(image) = uuid.and_then(|id| self.profiles.get(&id)) {
+            image.texture.id()
+        } else {
+            self.guest.get_or_insert_with(|| super::avatar3d::guest_texture(p.ctx()).0).id()
+        };
         for (u, padding) in [(8., 0.), (40., 1.5)] {
             let rect = Rect::from_min_size(pos, vec2(32., 32.)).expand(padding);
-            p.image(
-                texture.id(),
-                rect,
-                box_at(u / 64., 8. / h, 8. / 64., 8. / h),
-                Color32::WHITE,
-            );
+            p.image(texture, rect, box_at(u / 64., 8. / 64., 8. / 64., 8. / 64.), Color32::WHITE);
         }
     }
 }

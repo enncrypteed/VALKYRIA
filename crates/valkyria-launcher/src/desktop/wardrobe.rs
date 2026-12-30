@@ -229,6 +229,7 @@ pub(super) struct Room {
     save_error: bool,
     account: String,
     skin: Vec<u8>,
+    skin_revision: u64,
     slim: bool,
     closet: Closet,
     texture: Option<TextureHandle>,
@@ -301,11 +302,15 @@ impl Room {
         game: &Path,
         id: &str,
         preview: Option<f32>,
+        account_skin: Option<(u64, &[u8], bool)>,
         animate: bool,
     ) {
-        if self.account != id || self.skin.is_empty() {
+        let revision = account_skin.map_or(0, |v| v.0);
+        if self.account != id || self.skin.is_empty() || self.skin_revision != revision {
             self.account = id.into();
-            (self.skin, self.slim) = avatar3d::fitting_skin(game, id, preview.is_some());
+            self.skin_revision = revision;
+            (self.skin, self.slim) = account_skin.map(|(_, pixels, slim)| (pixels.to_vec(), slim))
+                .unwrap_or_else(|| avatar3d::fitting_skin(game, id, preview.is_some()));
             self.last = None;
             crate::local_capes::load(&game.join("valk"));
         }
@@ -377,6 +382,9 @@ impl Room {
         for q in indices.chunks_exact(3) {
             let face = [q[0], q[1], q[2]].map(|ix| verts[ix as usize]);
             let n = Vec3::from(face[0].normal);
+            if !models::faces_camera(n, sy, cy, sp, cp) {
+                continue;
+            }
             let light = (0.80 + n.y * 0.18 + (n.z * cy - n.x * sy) * 0.15
                 - (n.x * cy + n.z * sy) * 0.11)
                 .clamp(0.52, 1.06);
@@ -493,6 +501,7 @@ impl Desktop {
             &self.session.game_root,
             id,
             self.preview.as_ref().map(|_| self.clock),
+            self.heads.wardrobe_skin(id),
             animate,
         );
         room.tiles.begin();
@@ -914,6 +923,69 @@ impl Desktop {
 mod tests {
     use super::*;
     #[test]
+    fn head_front_stays_opaque_without_reverse_hat_pixels() {
+        let ctx = Context::default();
+        let mut room = Room::default();
+        room.closet.trying = false;
+        let mut pixels = vec![0; 64*64*4];
+        for y in 0..16 {
+            for x in 0..32 {
+                pixels[(y*64+x)*4..(y*64+x+1)*4].copy_from_slice(&[200, 30, 10, 255]);
+            }
+        }
+        // Only the back of the hat is blue. It must not peek through the front.
+        for y in 8..16 {
+            for x in 56..64 {
+                pixels[(y*64+x)*4..(y*64+x+1)*4].copy_from_slice(&[0, 0, 240, 255]);
+            }
+        }
+        room.skin = pixels;
+        let _ = ctx.run(Default::default(), |ctx| {
+            for angle in [0., 90., 180., 270., 360.] {
+                room.closet.yaw = angle;
+                room.render::<384>(ctx, Default::default(), 0.);
+                let head = room.pixels.chunks_exact(4);
+                let blue = head.clone().filter(|p| p[2] > 100).count();
+                assert!(head.filter(|p| p[3] == 255).count() > 4000);
+                if angle == 180. { assert!(blue > 2000); }
+                if angle == 0. || angle == 360. { assert_eq!(blue, 0); }
+            }
+        });
+    }
+
+    #[test]
+    fn stationary_wardrobe_repaints_on_relogin_and_account_switch() {
+        let ctx = Context::default();
+        let mut room = Room::default();
+        room.closet.trying = false;
+        let mut heads = Heads::default();
+        let a = "ms:00000000-0000-4000-8000-000000000001";
+        let b = "ms:00000000-0000-4000-8000-000000000002";
+        let _ = ctx.run(Default::default(), |ctx| {
+            let paint = |room: &mut Room, heads: &Heads, id| {
+                room.update(ctx, Path::new("."), id, Some(0.), heads.wardrobe_skin(id), false);
+            };
+            assert!(heads.wardrobe_skin(a).is_none());
+            paint(&mut room, &heads, a);
+            for (id, rgb, slim) in [(a, [211, 2, 4], false), (b, [3, 5, 194], true),
+                (a, [206, 3, 2], true), (a, [6, 198, 8], false)] {
+                let pixels = [rgb[0], rgb[1], rgb[2], 255].repeat(64*64);
+                heads.install(ctx, avatar3d::account_id(id).unwrap(), pixels.clone(), slim);
+                paint(&mut room, &heads, id);
+                assert_eq!(room.skin, pixels);
+                assert_eq!(room.slim, slim);
+                let [w, h] = room.texture.as_ref().unwrap().size();
+                let center = 4 * ((h / 2) * w + w / 2);
+                let ch = rgb.iter().position(|v| *v > 100).unwrap();
+                assert!(room.pixels[center+ch] > 60, "{id} {w}x{h} {:?}", &room.pixels[center..center+4]);
+            }
+            paint(&mut room, &heads, b);
+            assert!(room.slim);
+            assert_eq!(room.skin[2], 194);
+        });
+    }
+
+    #[test]
     fn tab_slide_retargets_from_current_position_and_respects_reduced_motion() {
         let mut slide = TabSlide::settled(1);
         assert_eq!(slide.advance(1, 0., true), (1., 0.));
@@ -1054,6 +1126,7 @@ fn profile_wardrobe_orbit() {
                 Path::new("."),
                 "fixture",
                 Some(frame as f32 / 30.),
+                None,
                 false,
             );
         });

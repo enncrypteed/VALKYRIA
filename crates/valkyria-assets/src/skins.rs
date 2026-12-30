@@ -376,6 +376,7 @@ pub fn parse_mojang_textures_json(
 }
 
 enum SkinFetchJob {
+    Account { uuid: [u8; 16], profile: Option<(String, bool)> },
     ByUuid { uuid: [u8; 16], read_disk: bool },
     ByUrl {
         read_disk: bool,
@@ -441,6 +442,11 @@ impl SkinWorkerPool {
 
                     pool_ref.active_fetches.fetch_add(1, Ordering::Relaxed);
                     let (uuid, url_tag, fetched) = match job {
+                        SkinFetchJob::Account { uuid, profile } => {
+                            let account_dir = dir.join("accounts");
+                            let skin = fetch_account_skin(uuid, profile, &account_dir);
+                            (uuid, None, skin)
+                        }
                         SkinFetchJob::ByUuid { uuid, read_disk } => {
                             let cached = if read_disk { SkinCache::read_skin(&dir, uuid) } else { None };
                             let skin = cached.or_else(|| {
@@ -460,7 +466,10 @@ impl SkinWorkerPool {
                             } else {
                                 None
                             };
-                            let res = cached.or_else(|| fetch_skin_from_url(
+                            let res = cached.map(|mut skin| {
+                                skin.is_slim_alex = is_slim;
+                                skin
+                            }).or_else(|| fetch_skin_from_url(
                                 uuid,
                                 &skin_url,
                                 cape_url.as_deref(),
@@ -490,7 +499,7 @@ impl SkinWorkerPool {
             // Prioritize explicit server-supplied `ByUrl` skin jobs (S38 NPCs & SkinsRestorer)
             // ahead of slower `ByUuid` Mojang sessionserver lookups.
             match job {
-                SkinFetchJob::ByUrl { .. } => state.jobs.push_front(job),
+                SkinFetchJob::Account { .. } | SkinFetchJob::ByUrl { .. } => state.jobs.push_front(job),
                 SkinFetchJob::ByUuid { .. } => state.jobs.push_back(job),
             }
             self.cvar.notify_one();
@@ -556,6 +565,7 @@ pub struct SkinCache {
     // do not extend the lifetime of a replaced skin.
     shared_skins: HashMap<u64, std::sync::Weak<ResolvedPlayerSkin>>,
     requested_urls: HashMap<[u8; 16], String>,
+    watched_account: Option<([u8; 16], Option<std::time::SystemTime>, Instant)>,
     // At most one replacement per outstanding UUID. No concurrent writers
     // to the same cache files if the server updates a skin while reading it.
     pending_profiles: HashMap<[u8; 16], (String, Option<String>, bool)>,
@@ -590,6 +600,7 @@ impl SkinCache {
             memory: UuidFastMap::default(),
             shared_skins: HashMap::new(),
             requested_urls: HashMap::new(),
+            watched_account: None,
             pending_profiles: HashMap::new(),
             in_flight: HashSet::new(),
             failed: HashMap::new(),
@@ -665,10 +676,11 @@ impl SkinCache {
         offline: bool,
     ) -> Option<ResolvedPlayerSkin> {
         let meta_path = dir.join(format!("{}.meta", uuid_to_hex(uuid)));
-        if !offline && let Ok(text) = std::fs::read_to_string(meta_path)
-            && parse_meta_url(&text).is_some_and(|cached| cached != url)
-        {
-            return None;
+        if !offline {
+            let text = std::fs::read_to_string(meta_path).ok()?;
+            if parse_meta_url(&text).as_deref() != Some(url) {
+                return None;
+            }
         }
         Self::read_skin(dir, uuid)
     }
@@ -736,6 +748,60 @@ impl SkinCache {
         skin: &ResolvedPlayerSkin,
     ) -> std::io::Result<()> {
         save_skin_files(&self.cache_dir, uuid, skin)
+    }
+
+    /// Server-supplied textures must not replace the signed-in menu avatar.
+    /// Keep old UUID caches usable until the first account refresh succeeds.
+    pub fn load_account_skin(&self, uuid: [u8; 16]) -> Option<ResolvedPlayerSkin> {
+        let mut skin = Self::read_skin(&self.cache_dir.join("accounts"), uuid)
+            .or_else(|| self.load_cached(uuid))?;
+        if skin.skin_rgba.len() != 64 * 64 * 4 { return None; }
+        // Old cached PNGs may still have transparent base faces.
+        let visible_head = (8..16).all(|row| (8..16).all(|col| skin.skin_rgba[(row*64+col)*4+3] == 255));
+        if !visible_head {
+            sanitize_skin_alpha_64x64(&mut skin.skin_rgba);
+        }
+        Some(skin)
+    }
+
+    /// The launcher and client share the account directory. Metadata is written
+    /// last, after the complete skin and cape are available for the other process.
+    pub fn check_account_update(&mut self, uuid: [u8; 16]) {
+        if self.watched_account.is_some_and(|(id, _, t)| id == uuid && t.elapsed() < Duration::from_secs(2)) {
+            return;
+        }
+        let path = self.cache_dir.join("accounts").join(format!("{}.meta", uuid_to_hex(uuid)));
+        let modified = std::fs::metadata(path).and_then(|m| m.modified()).ok();
+        let previous = self.watched_account.replace((uuid, modified, Instant::now()));
+        if modified.is_some() && previous.is_none_or(|(id, m, _)| id != uuid || m != modified) {
+            self.queue_account_snapshot(uuid);
+        }
+    }
+
+    fn queue_account_snapshot(&mut self, uuid: [u8; 16]) {
+        if let Some(skin) = self.load_account_skin(uuid)
+            && self.get(uuid) != Some(&skin)
+        {
+            self.remember(uuid, &skin);
+            self.ready_queue.push_back((uuid, skin));
+        }
+    }
+
+    /// Show a cached copy immediately and revalidate on the worker pool even
+    /// on a cache hit. Only a just-completed login should supply a profile URL.
+    pub fn request_account_skin(&mut self, uuid: [u8; 16], profile: Option<(String, bool)>) {
+        if self.in_flight.contains(&uuid) {
+            return;
+        }
+        self.queue_account_snapshot(uuid);
+        if self.network_enabled && !is_offline_uuid(uuid) {
+            self.in_flight.insert(uuid);
+            self.ensure_worker_pool().enqueue(SkinFetchJob::Account { uuid, profile });
+        }
+    }
+
+    pub fn is_fetching(&self, uuid: [u8; 16]) -> bool {
+        self.in_flight.contains(&uuid)
     }
 
     /// Request a skin for `uuid` without blocking gameplay.
@@ -844,7 +910,11 @@ impl SkinCache {
         is_slim: bool,
         read_disk: bool,
     ) {
-        if self.in_flight.contains(&uuid) || self.is_url_recently_failed(uuid, &skin_url) {
+        if self.in_flight.contains(&uuid) {
+            self.request_remote_skin(uuid, Some((skin_url, cape_url, is_slim)));
+            return;
+        }
+        if self.is_url_recently_failed(uuid, &skin_url) {
             return;
         }
         if self.memory.contains_key(&uuid) {
@@ -852,17 +922,25 @@ impl SkinCache {
                 .requested_urls
                 .get(&uuid)
                 .is_some_and(|prev| prev == &skin_url);
+            if same_url && let Some(mut skin) = self.get(uuid)
+                .filter(|skin| skin.is_slim_alex != is_slim).cloned()
+            {
+                skin.is_slim_alex = is_slim;
+                self.remember(uuid, &skin);
+                self.ready_queue.push_back((uuid, skin));
+            }
             if same_url || !self.network_enabled {
                 return;
             }
             // Server supplied a new skin URL for an existing UUID (e.g. Citizens/SkinsRestorer).
-            self.memory.remove(&uuid);
+            // Keep the last usable pixels visible if the replacement download fails.
         }
 
         let read_disk = read_disk && is_safe_http_url(&skin_url);
-        if !read_disk && let Some(cached) = Self::read_matching_skin(
+        if !read_disk && let Some(mut cached) = Self::read_matching_skin(
             &self.cache_dir, uuid, &skin_url, !self.network_enabled,
         ) {
+            if self.network_enabled { cached.is_slim_alex = is_slim; }
             self.requested_urls.insert(uuid, skin_url);
             self.remember(uuid, &cached);
             self.ready_queue.push_back((uuid, cached));
@@ -900,6 +978,7 @@ impl SkinCache {
         while let Ok((uuid, url_tag, maybe_skin)) = self.rx.try_recv() {
             self.in_flight.remove(&uuid);
             if let Some(next) = self.pending_profiles.remove(&uuid) {
+                self.requested_urls.remove(&uuid);
                 self.request_remote_skin(uuid, Some(next));
                 continue;
             }
@@ -914,6 +993,7 @@ impl SkinCache {
                 }
                 None => {
                     if let Some(u) = url_tag {
+                        self.requested_urls.remove(&uuid);
                         self.failed_urls.insert((uuid, u), Instant::now());
                     } else {
                         self.failed.insert(uuid, Instant::now());
@@ -1054,12 +1134,12 @@ fn save_skin_files_with_url(
     let hex = uuid_to_hex(uuid);
 
     let skin_png = encode_rgba_png(&skin.skin_rgba, skin.skin_width, skin.skin_height)?;
-    std::fs::write(cache_dir.join(format!("{hex}.png")), skin_png)?;
+    valkyria_core::storage::atomic_write(&cache_dir.join(format!("{hex}.png")), &skin_png)?;
 
     let cape_path = cache_dir.join(format!("{hex}_cape.png"));
     if let Some((ref cape_bytes, cw, ch)) = skin.cape_rgba {
         let cape_png = encode_rgba_png(cape_bytes, cw, ch)?;
-        std::fs::write(&cape_path, cape_png)?;
+        valkyria_core::storage::atomic_write(&cape_path, &cape_png)?;
     } else if cape_path.exists() {
         let _ = std::fs::remove_file(&cape_path);
     }
@@ -1074,7 +1154,7 @@ fn save_skin_files_with_url(
         meta_body.push_str(url);
         meta_body.push('\n');
     }
-    std::fs::write(cache_dir.join(format!("{hex}.meta")), meta_body)?;
+    valkyria_core::storage::atomic_write(&cache_dir.join(format!("{hex}.meta")), meta_body.as_bytes())?;
     Ok(())
 }
 
@@ -1088,8 +1168,20 @@ fn http_get_bytes(url: &str) -> Option<Vec<u8>> {
     if !is_safe_http_url(url) {
         return None;
     }
-    let output = Command::new("curl")
-        .args([
+    let secure;
+    let url = if let Some(path) = url.strip_prefix("http://textures.minecraft.net/texture/") {
+        secure = format!("https://textures.minecraft.net/texture/{path}");
+        secure.as_str()
+    } else {
+        url
+    };
+    let mut curl = Command::new("curl");
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        curl.creation_flags(0x08000000);
+    }
+    let output = curl.args([
             "--silent",
             "--show-error",
             "--fail",
@@ -1108,6 +1200,14 @@ fn http_get_bytes(url: &str) -> Option<Vec<u8>> {
 }
 
 fn fetch_mojang_skin(uuid: [u8; 16], cache_dir: &Path) -> Option<ResolvedPlayerSkin> {
+    fetch_account_skin(uuid, None, cache_dir)
+}
+
+fn fetch_account_skin(
+    uuid: [u8; 16],
+    profile: Option<(String, bool)>,
+    cache_dir: &Path,
+) -> Option<ResolvedPlayerSkin> {
     if is_offline_uuid(uuid) {
         return None;
     }
@@ -1115,10 +1215,14 @@ fn fetch_mojang_skin(uuid: [u8; 16], cache_dir: &Path) -> Option<ResolvedPlayerS
     let profile_url = format!(
         "https://sessionserver.mojang.com/session/minecraft/profile/{hex}"
     );
-    let profile_bytes = http_get_bytes(&profile_url)?;
-    let profile_json = std::str::from_utf8(&profile_bytes).ok()?;
-    let (skin_url_opt, is_slim, cape_url_opt) = parse_mojang_textures_json(profile_json)?;
-    let skin_url = skin_url_opt?;
+    let remote = http_get_bytes(&profile_url)
+        .and_then(|bytes| parse_mojang_textures_json(std::str::from_utf8(&bytes).ok()?));
+    let (skin_url_opt, is_slim, cape_url_opt) = remote.unwrap_or_default();
+    let (skin_url, is_slim) = match profile {
+        Some((url, slim)) if url.starts_with("https://textures.minecraft.net/texture/")
+            || url.starts_with("http://textures.minecraft.net/texture/") => (url, slim),
+        _ => (skin_url_opt?, is_slim),
+    };
 
     fetch_skin_from_url(uuid, &skin_url, cape_url_opt.as_deref(), is_slim, cache_dir)
 }
@@ -1132,6 +1236,11 @@ fn fetch_skin_from_url(
 ) -> Option<ResolvedPlayerSkin> {
     let skin_png = http_get_bytes(skin_url)?;
     let decoded_skin = image::load_from_memory(&skin_png).ok()?.to_rgba8();
+    if decoded_skin.width() < 64 || !(decoded_skin.width() == decoded_skin.height()
+        || decoded_skin.width() == decoded_skin.height().saturating_mul(2))
+    {
+        return None;
+    }
     let (skin_rgba, skin_width, skin_height) = normalize_skin_to_64x64(decoded_skin);
 
     let cape_rgba = cape_url_opt
@@ -1390,6 +1499,57 @@ mod tests {
         assert!(parse_mojang_textures_json(r#"{"properties":[]}"#).is_none());
     }
 
+
+    #[test]
+    fn account_skin_refresh_uses_uuid_and_keeps_server_textures_separate() {
+        let sample_skin = |n| {
+            let mut s = sample_skin(n);
+            sanitize_skin_alpha_64x64(&mut s.skin_rgba);
+            s
+        };
+        let dir = temp_cache_dir("account-rotation");
+        let mut cache = SkinCache::new_offline(&dir);
+        let id = [1; 16];
+        let other = [2; 16];
+        cache.request_account_skin(id, None);
+        assert!(cache.poll_ready().is_empty());
+        cache.save_to_cache(id, &sample_skin(1)).unwrap();
+        cache.request_account_skin(id, None);
+        assert_eq!(cache.poll_ready(), [(id, sample_skin(1))]);
+        cache.check_account_update(id);
+        let accounts = SkinCache::new_offline(dir.join("accounts"));
+        accounts.save_to_cache(id, &sample_skin(2)).unwrap();
+        cache.save_to_cache(id, &sample_skin(3)).unwrap();
+        accounts.save_to_cache(other, &sample_skin(4)).unwrap();
+        cache.watched_account.as_mut().unwrap().2 -= Duration::from_secs(3);
+        cache.check_account_update(id);
+        cache.request_account_skin(other, None);
+        assert_eq!(cache.poll_ready(), [(id, sample_skin(2)), (other, sample_skin(4))]);
+        assert_eq!(cache.load_cached(id), Some(sample_skin(3)));
+        assert_eq!(cache.load_account_skin(id), Some(sample_skin(2)));
+        cache.request_account_skin(id, None);
+        assert!(cache.poll_ready().is_empty());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn local_texture_update_is_not_lost_during_lookup() {
+        let dir = temp_cache_dir("pending-local");
+        let mut cache = SkinCache::new_offline(&dir);
+        let id = [18; 16];
+        let url = "https://textures.minecraft.net/texture/sample".to_owned();
+        cache.save_to_cache(id, &sample_skin(10)).unwrap();
+        cache.in_flight.insert(id);
+        cache.request_from_url_with_model(id, url.clone(), None, false);
+        cache.tx.send((id, None, Some(sample_skin(1)))).unwrap();
+        assert!(cache.poll_ready().is_empty());
+        assert_eq!(cache.poll_ready(), [(id, sample_skin(10))]);
+        cache.request_from_url_with_model(id, url, None, true);
+        let mut slim = sample_skin(10);
+        slim.is_slim_alex = true;
+        assert_eq!(cache.poll_ready(), [(id, slim)]);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     fn sample_skin(idx: u8) -> ResolvedPlayerSkin {
         ResolvedPlayerSkin {

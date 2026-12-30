@@ -107,6 +107,10 @@ fn station(v: &serde_json::Value) -> Option<Station> {
 }
 fn fetch(req: Request, id: u64) -> Update {
     let filter = match req {
+        Request::Area(code) => {
+            let rows=directory(&format!("stations/search?hidebroken=true&has_geo_info=true&countrycode={code}&order=clickcount&reverse=true&limit=1000")).unwrap_or_default();
+            return Update::Points(mapped_rows(&rows));
+        }
         Request::Countries => {
             let mut rows: Vec<_> = directory("countries?hidebroken=true")
                 .unwrap_or_default()
@@ -145,21 +149,12 @@ fn fetch(req: Request, id: u64) -> Update {
 }
 // Nearby place names from Natural Earth (public domain).
 fn mapped(offset: usize) -> Vec<valkyria_ui::overlay_ui::radio::Point> {
-    use valkyria_ui::overlay_ui::radio::Point;
-    let cities = include_str!("radio_places.tsv")
-        .lines()
-        .filter_map(|line| {
-            let mut v = line.split('\t');
-            Some((
-                [
-                    v.next()?.parse::<f32>().ok()?,
-                    v.next()?.parse::<f32>().ok()?,
-                ],
-                v.next()?,
-            ))
-        })
-        .collect::<Vec<_>>();
     let rows=directory(&format!("stations/search?hidebroken=true&has_geo_info=true&order=clickcount&reverse=true&limit=1000&offset={offset}")).unwrap_or_default();
+    mapped_rows(&rows)
+}
+
+fn mapped_rows(rows:&[serde_json::Value])->Vec<valkyria_ui::overlay_ui::radio::Point>{
+    use valkyria_ui::overlay_ui::radio::{Point,Radio};
     let mut seen = std::collections::HashSet::new();
     rows.iter()
         .filter_map(|v| {
@@ -173,16 +168,8 @@ fn mapped(offset: usize) -> Vec<valkyria_ui::overlay_ui::radio::Point> {
             {
                 return None;
             }
-            let k = lat.to_radians().cos();
-            let mut best = 0.36;
-            let mut city = st.country.as_str();
-            for &([x, y], name) in &cities {
-                let dist = ((lon - x) * k).powi(2) + (lat - y).powi(2);
-                if dist < best {
-                    best = dist;
-                    city = name;
-                }
-            }
+            let city = Radio::city_for_station([lon,lat],v["countrycode"].as_str().unwrap_or(""))
+                .unwrap_or(&st.country);
             Some(Point {
                 coord: [lon, lat],
                 city: city.into(),
@@ -247,7 +234,7 @@ pub fn tick(rt: &mut OverlayRuntime) {
         let svc = slot.get_or_insert_with(Service::new);
         for req in r.queue.drain(..) {
             match req {
-                Request::Countries | Request::List(_) | Request::Search(_) => {
+                Request::Countries | Request::List(_) | Request::Search(_) | Request::Area(_) => {
                     svc.generation += 1;
                     let _ = svc.directory.send((svc.generation, req));
                 }
@@ -263,8 +250,10 @@ pub fn tick(rt: &mut OverlayRuntime) {
             match update {
                 Update::Points(points) => r.add_points(points),
                 Update::Countries(c) => {
+                    let selected = r.countries.get(r.selected).map(|p| p.1.clone());
                     r.countries.truncate(1);
                     r.countries.extend(c);
+                    r.selected=r.countries.iter().position(|p|Some(&p.1)==selected.as_ref()).unwrap_or(0);
                 }
                 Update::List(n, stations, message) if n == svc.generation && r.local.is_none() => {
                     r.stations = stations;
@@ -407,6 +396,13 @@ fn playback(rx: Receiver<Request>, tx: Sender<Update>) {
 #[cfg(test)]
 pub(crate) fn sample(rt: &mut OverlayRuntime) {
     rt.page = OverlayPage::Radio;
+    if let Some(path)=std::env::var_os("VALK_RADIO_FIXTURE"){
+        let rows: Vec<serde_json::Value>=serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+        let points=mapped_rows(&rows);
+        rt.radio.stations=points.iter().map(|pt|pt.station.clone()).collect();
+        rt.radio.add_points(points);
+        return;
+    }
     if std::env::var_os("VALK_RADIO_DIRECTORY_TEST").is_none() {
         return;
     }
@@ -431,6 +427,8 @@ fn radio_directory() {
         rt.radio.countries.len() - 1,
         rt.radio.stations.len()
     );
+    let Update::Points(local)=fetch(Request::Area("HU"),2) else {panic!()};
+    assert!(local.iter().any(|pt|pt.city=="Budapest"));
     for req in [Request::List("HU".into()), Request::Search("BBC".into())] {
         let Update::List(_, stations, _) = fetch(req, 1) else {
             panic!()

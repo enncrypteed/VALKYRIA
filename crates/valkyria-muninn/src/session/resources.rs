@@ -64,7 +64,11 @@ impl GameSession {
         self.singleplayer_skin = account.and_then(parse_uuid_str);
         if let Some(id) = self.local_skin_uuid() {
             // Cache hits enter the ready queue immediately, network results later.
-            self.skin_cache.request_skin(id);
+            if self.singleplayer_skin.is_some() {
+                self.skin_cache.request_account_skin(id, None);
+            } else {
+                self.skin_cache.request_skin(id);
+            }
         }
     }
 
@@ -73,7 +77,7 @@ impl GameSession {
     }
 
     pub(super) fn profile_icon(&self) -> Option<u64> {
-        let custom = self.local_skin_uuid().map(tab_head_ui_icon_key);
+        let custom = self.local_skin_uuid().map(|_| crate::night_menu::PROFILE_ICON);
         let vanilla = if self.self_slim_arms { TAB_HEAD_ALEX_ICON_KEY } else { TAB_HEAD_STEVE_ICON_KEY };
         custom.filter(|key| self.uploaded_ui_icon_keys.contains(key))
             .or_else(|| self.uploaded_ui_icon_keys.contains(&vanilla).then_some(vanilla))
@@ -142,9 +146,7 @@ impl GameSession {
         if let (Some(id), Some(pixels)) = (local, self.extras.local_pixels.as_ref())
             && pixels.len() == 64 * 64 * 4
         {
-            self.queue_tab_icon(tab_head_ui_icon_key(id), RgbaTexture {
-                width: 64, height: 64, rgba: pixels.clone(),
-            });
+            self.queue_profile_skin(id, pixels.clone());
         }
         for (&uuid, resolved) in self.skin_cache.iter_memory() {
             let skin_key = skin_key_from_uuid(uuid);
@@ -210,6 +212,12 @@ impl GameSession {
         if let Some(texture) = skin_alex {
             self.queue_tab_icon(TAB_HEAD_ALEX_ICON_KEY, texture);
         }
+    }
+
+    pub(super) fn queue_profile_skin(&mut self, id: [u8; 16], rgba: Vec<u8>) {
+        let texture = RgbaTexture { width: 64, height: 64, rgba };
+        self.queue_tab_icon(tab_head_ui_icon_key(id), texture.clone());
+        self.queue_tab_icon(crate::night_menu::PROFILE_ICON, texture);
     }
 
     fn queue_tab_icon(&mut self, key: u64, texture: RgbaTexture) {

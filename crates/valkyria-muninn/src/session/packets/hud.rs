@@ -82,7 +82,9 @@ impl GameSession {
                     }
                     if !requested_explicit_url {
                         if Some(e.uuid) == local_id {
-                            self.skin_cache.request_skin(e.uuid);
+                            if self.skin_cache.get(e.uuid).is_none() {
+                                self.skin_cache.request_account_skin(e.uuid, None);
+                            }
                         } else {
                             self.skin_cache.request_remote_skin(e.uuid, None);
                         }
