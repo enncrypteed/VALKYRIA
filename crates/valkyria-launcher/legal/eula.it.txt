@@ -1,0 +1,31 @@
+VALK · Licenza per uso personale ed EULA
+20 dicembre 2026 · Versione 1.0
+
+Ambito di applicazione
+Copyright © 2026 collaboratori di VALK. Tutti i diritti sono riservati, salvo quanto indicato di seguito. Questo accordo riguarda il launcher di VALK, il client Muninn, il loro codice sorgente e i relativi file binari, nonché le risorse originali di VALK che i titolari dei diritti possono concedere in licenza. Si applica alle copie distribuite ai sensi di questo accordo. L’accesso pubblico al codice sorgente consente di esaminare e personalizzare VALK. Non conferisce un diritto generale di ridistribuzione o commercializzazione.
+
+La tua copia personale
+I titolari dei diritti ti concedono, in quanto persona fisica, una licenza mondiale, esente da royalty, non esclusiva e non trasferibile per leggere, scaricare, copiare privatamente, compilare, installare, eseguire, studiare e modificare VALK esclusivamente per uso personale e non commerciale. Puoi conservare copie di sicurezza private ed eseguire le tue build modificate sui dispositivi che controlli. Puoi giocare su server multigiocatore nel rispetto delle loro regole. Puoi condividere link al progetto ufficiale.
+
+Divieto di ridistribuzione
+Salvo quanto consentito dai diritti della piattaforma indicati di seguito o da una previa autorizzazione scritta, non pubblicare, distribuire, concedere in sublicenza, caricare, replicare su altri siti, prestare o cedere a terzi il software, il suo codice sorgente, le sue risorse o le versioni modificate, né in tutto né in parte. Il divieto comprende download gratuiti, versioni riconfezionate, patch contenenti codice di VALK, pacchetti di mod e build modificate condivise con amici. Mantieni private le tue modifiche.
+
+Divieto di uso commerciale
+Non vendere, noleggiare, monetizzare, concedere in licenza a pagamento né sfruttare altrimenti VALK o i suoi derivati per ottenere vantaggi commerciali. Il divieto comprende accesso o assistenza a pagamento, ricavi pubblicitari o da affiliazioni derivanti dalla distribuzione di VALK, componenti aggiuntivi a pagamento basati su VALK, distribuzione di VALK insieme a un altro prodotto e uso del suo codice o delle sue risorse in un client commerciale o in un servizio in hosting. Offrire gratuitamente una build non autorizza la monetizzazione indiretta.
+
+Attribuzione e marchi
+Non rivendicare la paternità o la proprietà del lavoro altrui, non rimuovere avvisi di copyright o licenza, non presentare VALK come prodotto tuo con un altro marchio e non suggerire che una build modificata abbia ricevuto un’approvazione ufficiale. Questa licenza non concede diritti sui marchi. Conservi gli eventuali diritti sulle tue modifiche originali, fatti salvi i vincoli sul materiale di VALK in esse contenuto.
+
+GitHub e diritti di terzi
+GitHub e i suoi utenti conservano i diritti concessi dai Termini di servizio di GitHub, tra cui la possibilità di visualizzare un repository pubblico e crearne un fork all’interno di GitHub. Questa eccezione non conferisce un diritto autonomo di pubblicare build modificate, commercializzare fork o ridistribuire VALK al di fuori di tali diritti. Non inserire modifiche private nei fork pubblici.
+Software, caratteri, icone, illustrazioni e altri materiali di terzi restano soggetti alle rispettive licenze, che ne disciplinano i singoli componenti. Questo accordo non revoca diritti già concessi da altre licenze né limita i diritti irrinunciabili ai sensi della legge applicabile, inclusi gli eventuali diritti di interoperabilità.
+
+Minecraft
+VALK è un progetto non ufficiale. Non è approvato da Mojang o Microsoft né associato a queste società. Per giocare ti occorre una copia con licenza di Minecraft Java Edition. Non vengono concessi diritti su Minecraft, sugli account Microsoft, sui servizi di terzi o sulle loro risorse. L’archivio originale di Minecraft non è incluso.
+
+Risoluzione e garanzie
+Se non accetti questa licenza, non esercitare le facoltà che concede. Puoi porvi fine interrompendo l’uso ed eliminando le tue copie. I titolari dei diritti possono risolvere la licenza in caso di grave inadempimento, nei limiti consentiti dalla legge. Alla cessazione della licenza, interrompi l’uso e rimuovi le copie realizzate in base a essa.
+Nei limiti consentiti dalla legge, il software viene fornito così com’è, senza garanzie di idoneità, commerciabilità o non violazione di diritti di terzi. Nessuna disposizione limita le tutele inderogabili dei consumatori o esclude responsabilità che per legge non si possono escludere.
+
+Altre autorizzazioni
+Per la ridistribuzione, l’uso commerciale o altre autorizzazioni, ottieni in anticipo il permesso scritto dei rispettivi titolari dei diritti. Scrivi a encrypted@valkclient.com. Questo accordo non impedisce ai titolari dei diritti di concedere separatamente in licenza il proprio lavoro.

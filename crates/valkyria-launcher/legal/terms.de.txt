@@ -1,0 +1,29 @@
+VALK · Nutzungsbedingungen
+20. Dezember 2026 · Fassung 4
+
+Geltungsbereich
+Encryptyng und das VALK-Team betreuen VALK (Valkyria). Diese Bedingungen gelten für die VALK-Website, den Launcher, den Muninn-Client und den Aktualisierungsdienst. Du kannst die Dokumente vor der Anmeldung im Launcher lesen. Du erreichst das Team vertraulich unter encrypted@valkclient.com. Gib niemals Passwörter, Anmeldecodes oder Token weiter.
+
+Dein Konto und die Voraussetzungen für die Nutzung
+Verwende dein eigenes Konto mit einer Lizenz für Minecraft Java Edition. Beachte den Microsoft-Servicevertrag, die Minecraft-EULA und die Regeln der Server, denen du beitrittst. Falls du diese Vereinbarung nach dem bei dir geltenden Recht nicht selbst abschließen kannst, prüfe sie gemeinsam mit einem Elternteil oder einer erziehungsberechtigten Person und hole alle erforderlichen Genehmigungen ein. Deaktiviere die freiwilligen Statistiken und lass die Freigabe über Discord ausgeschaltet, sofern du nicht selbst einwilligen kannst oder die erforderliche elterliche Genehmigung vorliegt.
+
+Persönliche Nutzung
+Die VALK-Lizenz zur persönlichen Nutzung und die Endbenutzer-Lizenzvereinbarung (EULA) regeln die Verwendung des darunter veröffentlichten Quellcodes, der Programmversionen und der Originalinhalte von VALK. Du darfst für dich selbst eine private Kopie kompilieren und ändern. Vorbehaltlich der Ausnahmen in der Lizenz benötigst du für die Weiterverbreitung, die kommerzielle Nutzung und die Veröffentlichung eines Clients unter einer anderen Marke eine schriftliche Erlaubnis.
+
+Faires Spiel
+Nutze VALK nicht, um Konten zu kompromittieren, Schadsoftware zu verbreiten, Spieler zu belästigen, Serverbeschränkungen zu umgehen oder Dienste zu stören. Jeder Server bestimmt selbst, welche Mods zulässig sind. Prüfe die Regeln, bevor du eine Funktion aktivierst. VALK kann weder den Zugang zu einem Server garantieren noch eine Serversperre aufheben.
+
+Aktualisierungen und Verfügbarkeit
+Wenn die Option im Installationsprogramm aktiviert ist, sucht der Launcher beim Start nach Updates. Bei Neuinstallationen mit einem Updatekanal ist dies die Standardeinstellung. Vor einem automatischen Update prüft er die Signatur des Update-Manifests und die Prüfsumme des Installationsprogramms. Ab Version 0.2.13 nutzen Installationen von der Website valkclient.com. GitHub-Installationen ab Version 0.2.13 fragen zuerst GitHub ab und können bei dessen Nichtverfügbarkeit auf valkclient.com ausweichen. Um diese Einstellung zu ändern, führe das Installationsprogramm erneut aus. Wenn du VALK vor manuellen Updates schließt, schützt du deine Dateien. Bewahre Sicherungskopien deiner Welten und Einstellungen auf. Externe Anbieter können ihre Dienste ändern oder unterbrechen.
+
+Inhalte und künftige Funktionen
+Importiere nur Dateien, die du verwenden darfst. Deine Rechte an deinen eigenen Inhalten bleiben bestehen. Durch den Import eines Skins oder Panoramas erhält VALK kein Recht, diesen Inhalt zu verkaufen. Diese Version bietet weder einen Marktplatz noch kostenpflichtiges Guthaben oder Abonnements. Für etwaige künftige Verkäufe würden vor dem Kauf eigene Bedingungen bereitgestellt.
+
+Nutzungsende und Änderungen
+Du kannst die Nutzung von VALK jederzeit beenden. Bei der Deinstallation bleiben lokale Spieldaten erhalten. Wir können den Zugang zu unseren eigenen Diensten aussetzen, wenn dies aus Sicherheitsgründen oder zur Bekämpfung von Missbrauch erforderlich ist. Wesentliche Änderungen dieser Bedingungen oder der EULA erfordern eine erneute Zustimmung im Launcher. Du kannst die freiwilligen Statistiken vor dem Spielen deaktivieren. Neue Zwecke erfordern eine gesonderte Entscheidung.
+
+Deine Rechte
+VALK wird nach Verfügbarkeit bereitgestellt. Soweit gesetzlich zulässig, garantieren wir weder eine bestimmte Bildrate noch Kompatibilität oder unterbrechungsfreien Betrieb. Diese Bedingungen schränken keine zwingenden Verbraucherrechte ein und schließen keine Haftung aus, deren Ausschluss gesetzlich untersagt ist. Du kannst die dir nach geltendem Recht zustehenden Rechtsbehelfe nutzen und die zuständigen Gerichte anrufen.
+
+Unabhängiges Projekt
+VALK ist ein inoffizieller Minecraft-Client. Weder Mojang noch Microsoft sponsern, genehmigen oder betreiben VALK. Minecraft ist eine Marke des jeweiligen Rechteinhabers. Siehe https://www.minecraft.net/eula und https://www.minecraft.net/usage-guidelines.

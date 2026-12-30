@@ -1,0 +1,29 @@
+VALK · Conditions d’utilisation
+20 décembre 2026 · Révision 4
+
+Champ d’application
+Encryptyng et l’équipe VALK assurent la maintenance de VALK (Valkyria). Ces conditions s’appliquent au site web de VALK, au lanceur, au client Muninn et au service de mise à jour. Vous pouvez lire les documents dans le lanceur avant de vous connecter. Pour contacter l’équipe en privé, écrivez à encrypted@valkclient.com. Ne communiquez jamais vos mots de passe, codes de connexion ou jetons.
+
+Compte et conditions d’accès
+Utilisez votre propre compte disposant d’une licence Minecraft Java Edition. Respectez le Contrat de services Microsoft, le contrat de licence utilisateur final (CLUF) de Minecraft et les règles des serveurs que vous rejoignez. Si le droit local ne vous permet pas de conclure cet accord, demandez à un parent ou à votre représentant légal de l’examiner avec vous et obtenez toute autorisation nécessaire. Désactivez les statistiques facultatives et laissez le partage sur Discord désactivé sauf si vous pouvez y consentir vous-même ou si vous avez l’autorisation parentale requise.
+
+Usage personnel
+La licence d’utilisation personnelle et le CLUF de VALK régissent le code source, les versions compilées et les éléments originaux de VALK publiés sous cette licence. Vous pouvez compiler et modifier une copie privée pour votre usage personnel. Sous réserve des exceptions prévues par la licence, la redistribution, l’utilisation commerciale et la publication d’un client sous une autre marque nécessitent une autorisation écrite.
+
+Jeu loyal
+N’utilisez pas VALK pour compromettre des comptes, diffuser des logiciels malveillants, harceler des joueurs, contourner les restrictions des serveurs ou perturber des services. Chaque serveur décide des mods qu’il autorise. Consultez ses règles avant d’activer une fonction. VALK ne peut ni garantir l’accès à un serveur ni lever une exclusion décidée par celui-ci.
+
+Mises à jour et disponibilité
+Lorsque l’option est activée dans le programme d’installation, le lanceur recherche les mises à jour au démarrage. C’est le réglage par défaut des nouvelles installations disposant d’un canal de mise à jour. Avant toute mise à jour automatique, il vérifie la signature du manifeste de mise à jour et la somme de contrôle du programme d’installation. Depuis la version 0.2.13, les installations provenant du site utilisent valkclient.com. Les installations issues de GitHub en version 0.2.13 ou ultérieure consultent d’abord GitHub et peuvent utiliser valkclient.com si GitHub est indisponible. Relancez le programme d’installation pour changer cette option. Fermer VALK avant une mise à jour manuelle contribue à protéger vos fichiers. Conservez des sauvegardes de vos mondes et paramètres. Les prestataires externes peuvent modifier ou interrompre leurs services.
+
+Contenus et fonctionnalités à venir
+N’importez que des fichiers que vous avez le droit d’utiliser. Vous conservez vos droits sur vos contenus. Importer une apparence ou un panorama ne donne pas à VALK le droit de le vendre. Cette version ne propose ni place de marché, ni solde payant, ni abonnement. Toute vente future ferait l’objet de conditions propres présentées avant l’achat.
+
+Fin d’utilisation et modifications
+Vous pouvez cesser d’utiliser VALK à tout moment. La désinstallation du logiciel conserve les données de jeu locales. Nous pouvons suspendre l’accès à nos propres services si la sécurité ou la lutte contre les abus l’exige. Toute modification substantielle de ces conditions ou du CLUF exige une nouvelle acceptation dans le lanceur. Vous pouvez désactiver les statistiques facultatives avant de jouer. Toute nouvelle finalité requiert un choix distinct.
+
+Vos droits
+VALK est fourni selon sa disponibilité. Dans les limites autorisées par la loi, nous ne garantissons ni fréquence d’images précise, ni compatibilité, ni fonctionnement ininterrompu. Ces conditions ne limitent aucun droit impératif des consommateurs et n’excluent aucune responsabilité lorsque la loi l’interdit. Vous pouvez exercer les recours et saisir les tribunaux prévus par le droit applicable.
+
+Projet indépendant
+VALK est un client Minecraft non officiel. Ni Mojang ni Microsoft ne parrainent, n’approuvent ou n’exploitent VALK. Minecraft est une marque de son titulaire respectif. Consultez https://www.minecraft.net/eula et https://www.minecraft.net/usage-guidelines.

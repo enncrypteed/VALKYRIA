@@ -1,0 +1,31 @@
+VALKYRIA · Personal Use License and End User License Agreement
+Version 1.0 · 20 December 2026
+
+1. What this license covers
+Copyright © 2026 VALK contributors. All rights reserved except as stated here. This agreement covers copies of the VALKYRIA launcher, the Muninn client, their source code and binaries, and original project assets that the rights holders can license. It applies to copies distributed under this agreement.
+
+2. Your personal copy
+As an individual, you have a worldwide, royalty-free, non-exclusive, non-transferable license to read, download, privately copy, build, install, run, study and modify VALKYRIA for your own non-commercial use. You can keep private backups, run your modified builds on devices you control, play on multiplayer servers under their rules and share links to the official project.
+
+3. Sharing the project
+Share the official link and keep your changes private. Unless section 6 applies or you have prior written permission, you may not publish, distribute, sublicense, upload, mirror, lend or give anyone the software, source code, assets or modified versions, in whole or in part. This includes free downloads, repacks, patches containing project code, mod packs and builds you send to friends.
+
+4. Commercial use
+You may not sell, rent, monetize, license for a fee or otherwise use VALKYRIA or its derivatives for commercial advantage. This includes paid access or support, distribution funded by ads or affiliate links, paid add-ons based on VALKYRIA, bundling it with another product and using its code or assets in a commercial client or hosted service. These restrictions also apply when the download itself is free.
+
+5. Credit and branding
+Keep copyright and license notices intact. You may not claim someone else’s work as your own, rebrand VALKYRIA as your product or imply that the project endorses a modified build. This agreement grants no trademark rights. You keep your rights to your own changes, subject to the restrictions on any VALKYRIA material they contain.
+
+6. GitHub and third-party rights
+GitHub and its users keep the rights granted by the GitHub Terms of Service, including viewing and forking a public repository on GitHub. Those rights do not separately authorize publishing modified builds, commercializing forks or redistributing VALKYRIA beyond the platform permissions. Keep personal changes out of public forks.
+Third-party software, fonts, icons, artwork and other materials remain under their own licenses. Those licenses govern their respective components. This agreement preserves rights already granted under other licenses and rights that applicable law makes non-waivable, including applicable rights to interoperability.
+
+7. Minecraft
+VALKYRIA is an unofficial project. Mojang and Microsoft have no affiliation with it and have not approved it. You need a licensed copy of Minecraft Java Edition to play. This license grants no rights to Minecraft, Microsoft accounts, third-party services or their assets. The original Minecraft archive is not included.
+
+8. Ending the agreement and warranties
+If you do not accept this agreement, do not exercise its permissions. You can end it by stopping use and deleting your copies. The rights holders may end it for a material breach to the extent allowed by law. When the agreement ends, stop using the software and remove copies made under this license.
+To the extent permitted by law, the software is supplied as is, without warranties of fitness for a particular purpose, merchantability or non-infringement. Mandatory consumer protections and liability that cannot lawfully be excluded remain in effect.
+
+9. Requesting permission
+For redistribution, commercial use or other permissions, obtain written authorization from the relevant rights holders in advance. Contact encrypted@valkclient.com. Rights holders remain free to license their own work separately.

@@ -1,0 +1,41 @@
+[package]
+name = "valkyria-launcher"
+version = "0.2.14"
+edition = "2024"
+license-file.workspace = true
+publish.workspace = true
+description = "Valk desktop launcher and Minecraft 1.8.9 installation manager"
+build = "../../branding/windows.rs"
+
+[[bin]]
+name = "valkyria-launcher"
+path = "src/bin/valkyria_launcher.rs"
+required-features = ["desktop"]
+
+[features]
+default = ["desktop"]
+desktop = ["dep:flate2", "dep:resvg", "dep:valkyria-models", "dep:raw-window-handle", "dep:valkyria-ui", "dep:glam", "dep:eframe", "dep:image", "dep:jiff", "dep:sha1"]
+
+[dependencies]
+flate2 = { workspace = true, optional = true }
+resvg = { version = "0.47", default-features = false, optional = true }
+valkyria-models = { path = "../valkyria-models", optional = true }
+raw-window-handle = { version = "0.6", optional = true }
+valkyria-ui = { path = "../valkyria-ui", optional = true }
+glam = { workspace = true, optional = true }
+sha1 = { workspace = true, optional = true }
+jiff = { version = "=1.1.0", optional = true }
+eframe = { version = "0.29.1", default-features = false, features = ["glow", "default_fonts"], optional = true }
+image = { workspace = true, optional = true }
+valkyria-assets = { path = "../valkyria-assets" }
+valkyria-auth = { path = "../valkyria-auth" }
+valkyria-core = { path = "../valkyria-core" }
+valkyria-nbt = { path = "../valkyria-nbt" }
+valkyria-settings = { path = "../valkyria-settings" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+
+[target.'cfg(windows)'.dependencies.windows-sys]
+version = "0.61"
+features = ["Win32_Globalization", "Win32_System_Pipes", "Win32_System_Memory", "Win32_System_SystemInformation", "Win32_System_Threading"]

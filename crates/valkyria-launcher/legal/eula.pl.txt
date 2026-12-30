@@ -1,0 +1,31 @@
+VALK · Licencja na użytek osobisty i umowa EULA
+20 grudnia 2026 r. · Wersja 1.0
+
+Zakres
+Prawa autorskie © 2026 współtwórcy VALK. Wszelkie prawa zastrzeżone z wyjątkami wskazanymi poniżej. Umowa obejmuje program uruchamiający VALK, klienta Muninn, ich kod źródłowy i pliki binarne oraz oryginalne zasoby VALK, na które uprawnieni mogą udzielać licencji. Dotyczy kopii rozpowszechnianych na podstawie tej umowy. Publiczny dostęp do kodu źródłowego umożliwia jego analizę i dostosowanie VALK. Nie daje ogólnego prawa do dalszej dystrybucji ani komercjalizacji.
+
+Twoja kopia osobista
+Uprawnieni udzielają Ci jako osobie fizycznej obowiązującej na całym świecie, nieodpłatnej, niewyłącznej i nieprzenoszalnej licencji na czytanie, pobieranie, prywatne kopiowanie, kompilowanie, instalowanie, uruchamianie, badanie i modyfikowanie VALK wyłącznie na własny, osobisty użytek niekomercyjny. Możesz przechowywać prywatne kopie zapasowe i uruchamiać własne zmodyfikowane kompilacje na urządzeniach, nad którymi masz kontrolę. Możesz grać na serwerach wieloosobowych zgodnie z ich zasadami. Możesz udostępniać odnośniki do oficjalnego projektu.
+
+Zakaz dalszej dystrybucji
+Z wyjątkiem wskazanych poniżej uprawnień związanych z platformą lub po uzyskaniu uprzedniej pisemnej zgody nie wolno publikować, rozpowszechniać, sublicencjonować, przesyłać na serwery, tworzyć kopii lustrzanych, użyczać ani przekazywać innym osobom oprogramowania, jego kodu źródłowego, zasobów ani wersji zmodyfikowanych, w całości lub w części. Dotyczy to również bezpłatnych plików do pobrania, przepakowanych wydań, poprawek zawierających kod VALK, pakietów modów i zmodyfikowanych kompilacji przekazywanych znajomym. Zachowaj swoje zmiany do użytku prywatnego.
+
+Zakaz użytku komercyjnego
+Nie sprzedawaj, nie wynajmuj, nie monetyzuj, nie udzielaj odpłatnych licencji ani w inny sposób nie wykorzystuj VALK lub jego opracowań w celu osiągnięcia korzyści komercyjnych. Obejmuje to płatny dostęp lub pomoc techniczną, przychody z reklam lub programów partnerskich związane z dystrybucją VALK, płatne dodatki oparte na VALK, dołączanie VALK do innego produktu oraz używanie jego kodu lub zasobów w komercyjnym kliencie lub usłudze hostowanej. Bezpłatne oferowanie kompilacji nie zezwala na pośrednie czerpanie z niej zysków.
+
+Autorstwo i oznaczenia
+Nie przypisuj sobie autorstwa ani własności cudzej pracy, nie usuwaj informacji o prawach autorskich ani licencjach, nie przedstawiaj VALK jako własnego produktu pod inną marką ani nie sugeruj oficjalnego poparcia dla zmodyfikowanej kompilacji. Licencja nie przyznaje praw do znaków towarowych. Zachowujesz przysługujące Ci prawa do własnych oryginalnych zmian z zastrzeżeniem ograniczeń dotyczących zawartych w nich materiałów VALK.
+
+GitHub i prawa osób trzecich
+GitHub i jego użytkownicy zachowują prawa przyznane w warunkach korzystania z serwisu GitHub, w tym do przeglądania publicznego repozytorium i tworzenia jego forków w obrębie serwisu. Wyjątek ten nie przyznaje odrębnego prawa do publikowania zmodyfikowanych kompilacji, komercjalizacji forków ani dalszej dystrybucji VALK poza zakresem tych uprawnień. Nie umieszczaj prywatnych modyfikacji w publicznych forkach.
+Oprogramowanie, czcionki, ikony, grafiki i inne materiały osób trzecich podlegają własnym licencjom regulującym korzystanie z poszczególnych składników. Umowa nie uchyla uprawnień przyznanych wcześniej na podstawie innych licencji ani nie ogranicza praw, których nie można się zrzec na mocy właściwego prawa, w tym stosownych praw dotyczących interoperacyjności.
+
+Minecraft
+VALK jest projektem nieoficjalnym. Nie jest zatwierdzony przez Mojang ani Microsoft ani powiązany z tymi firmami. Do gry potrzebujesz licencjonowanej kopii Minecraft Java Edition. Nie otrzymujesz żadnych praw do gry Minecraft, kont Microsoft, usług osób trzecich ani ich zasobów. Oryginalnego archiwum gry Minecraft nie dołączono.
+
+Rozwiązanie umowy i gwarancja
+Jeśli nie akceptujesz licencji, nie korzystaj z oferowanych przez nią uprawnień. Możesz ją rozwiązać, zaprzestając korzystania i usuwając swoje kopie. W zakresie dozwolonym przez prawo uprawnieni mogą ją rozwiązać w razie istotnego naruszenia. Po rozwiązaniu zaprzestań korzystania z kopii utworzonych na podstawie tej licencji i je usuń.
+W zakresie dozwolonym przez prawo oprogramowanie dostarczane jest w stanie, w jakim się znajduje, bez gwarancji przydatności do określonego celu, wartości handlowej lub nienaruszania praw osób trzecich. Żadne postanowienie nie ogranicza obowiązkowej ochrony konsumentów ani nie wyłącza odpowiedzialności, której zgodnie z prawem nie można wyłączyć.
+
+Inne zezwolenia
+W celu dalszej dystrybucji, użytku komercyjnego lub uzyskania innych uprawnień uzyskaj wcześniej pisemną zgodę właściwych uprawnionych. Kontakt pod adresem encrypted@valkclient.com. Umowa nie ogranicza możliwości odrębnego licencjonowania własnych prac przez uprawnionych.

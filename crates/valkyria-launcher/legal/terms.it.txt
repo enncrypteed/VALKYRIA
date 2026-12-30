@@ -1,0 +1,29 @@
+VALK · Termini di servizio
+20 dicembre 2026 · Revisione 4
+
+Ambito di applicazione
+Encryptyng e il team di VALK gestiscono VALK (Valkyria). Questi termini si applicano al sito di VALK, al launcher, al client Muninn e al servizio di aggiornamento. Puoi leggere i documenti nel launcher prima di accedere. Per contattare il team in privato scrivi a encrypted@valkclient.com. Non condividere mai password, codici di accesso o token.
+
+Account e requisiti
+Usa il tuo account con licenza di Minecraft Java Edition. Rispetta il Contratto di Servizi Microsoft, l’EULA di Minecraft e le regole dei server a cui ti connetti. Se la legge locale non ti permette di concludere questo accordo, chiedi a un genitore o a un tutore di esaminarlo con te e ottieni le autorizzazioni necessarie. Disattiva le statistiche facoltative e lascia disattivata la condivisione con Discord, a meno che tu possa prestare autonomamente il consenso o disponga dell’autorizzazione richiesta di un genitore o tutore.
+
+Uso personale
+La licenza per uso personale e l’EULA di VALK disciplinano il codice sorgente, le build e i materiali originali di VALK pubblicati in base alla licenza. Puoi compilare e modificare una copia privata per uso personale. Salvo le eccezioni previste dalla licenza, la ridistribuzione, l’uso commerciale e la pubblicazione del client con un altro marchio richiedono un’autorizzazione scritta.
+
+Correttezza nel gioco
+Non usare VALK per compromettere account, diffondere malware, molestare giocatori, aggirare le restrizioni dei server o interferire con i servizi. Ogni server decide quali mod ammettere. Verifica le regole prima di attivare una funzione. VALK non può garantire l’accesso a un server né revocare un ban.
+
+Aggiornamenti e disponibilità
+Se la relativa opzione è attiva nel programma di installazione, il launcher cerca aggiornamenti all’avvio. L’opzione è attiva per impostazione predefinita nelle nuove installazioni con un canale di aggiornamento. Prima di eseguire un aggiornamento automatico, il launcher verifica la firma del manifesto di aggiornamento e la somma di controllo del programma di installazione. Dalla versione 0.2.13, le installazioni dal sito usano valkclient.com. Le installazioni da GitHub della versione 0.2.13 o successiva consultano prima GitHub e, se non è disponibile, possono usare valkclient.com. Per cambiare l’opzione, esegui di nuovo il programma di installazione. Chiudere VALK prima degli aggiornamenti manuali aiuta a proteggere i tuoi file. Conserva copie di sicurezza dei mondi e delle impostazioni. I fornitori esterni possono modificare o interrompere i propri servizi.
+
+Contenuti e funzioni future
+Importa solo file che hai il diritto di usare. Conservi i tuoi diritti sui tuoi contenuti. Importare una skin o un panorama non conferisce a VALK il diritto di venderli. Questa versione non offre un mercato, un saldo a pagamento o abbonamenti. Eventuali vendite future avranno condizioni proprie presentate prima dell’acquisto.
+
+Cessazione dell’uso e modifiche
+Puoi smettere di usare VALK in qualsiasi momento. La disinstallazione lascia i dati di gioco sul dispositivo. Possiamo sospendere l’accesso ai nostri servizi quando è necessario per motivi di sicurezza o per contrastare abusi. Le modifiche sostanziali a questi termini o all’EULA richiedono una nuova accettazione nel launcher. Puoi disattivare le statistiche facoltative prima di giocare. Nuove finalità richiedono una scelta separata.
+
+I tuoi diritti
+VALK viene fornito secondo disponibilità. Nei limiti consentiti dalla legge, non garantiamo una determinata frequenza dei fotogrammi, la compatibilità o il funzionamento ininterrotto. Questi termini non limitano i diritti inderogabili dei consumatori né escludono responsabilità quando la legge lo vieta. Puoi avvalerti dei rimedi e rivolgerti ai tribunali previsti dalla legge applicabile.
+
+Progetto indipendente
+VALK è un client non ufficiale di Minecraft. Mojang e Microsoft non sponsorizzano, approvano né gestiscono VALK. Minecraft è un marchio del rispettivo titolare. Consulta https://www.minecraft.net/eula e https://www.minecraft.net/usage-guidelines.

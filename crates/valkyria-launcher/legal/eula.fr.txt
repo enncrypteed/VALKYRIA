@@ -1,0 +1,31 @@
+VALK · Licence d’utilisation personnelle et CLUF
+20 décembre 2026 · Version 1.0
+
+Champ d’application
+Copyright © 2026 contributeurs de VALK. Tous droits réservés sauf indication contraire ci-dessous. Le présent accord couvre le lanceur VALK, le client Muninn, leur code source et leurs binaires ainsi que les ressources originales de VALK pour lesquelles les titulaires de droits sont habilités à accorder une licence. Il s’applique aux copies distribuées en vertu du présent accord. L’accès public au code source vous permet d’examiner et de personnaliser VALK. Il ne vous confère pas de droit général de redistribution ou de commercialisation.
+
+Votre copie personnelle
+Les titulaires de droits vous accordent, en tant que personne physique, une licence mondiale, sans redevance, non exclusive et incessible vous permettant de lire, télécharger, copier à titre privé, compiler, installer, exécuter, étudier et modifier VALK pour votre seul usage personnel et non commercial. Vous pouvez conserver des sauvegardes privées et exécuter vos propres versions modifiées sur les appareils que vous contrôlez. Vous pouvez jouer sur des serveurs multijoueurs dans le respect de leurs règles. Vous pouvez partager des liens vers le projet officiel.
+
+Interdiction de redistribution
+Sous réserve des droits liés à la plateforme indiqués ci-dessous ou d’une autorisation écrite préalable, il est interdit de publier, distribuer, concéder en sous-licence, téléverser, héberger en miroir, prêter ou donner à des tiers tout ou partie du logiciel, de son code source, de ses ressources ou de ses versions modifiées. Cela comprend les téléchargements gratuits, les versions reconditionnées, les correctifs contenant du code de VALK, les packs de mods et les versions modifiées partagées avec des amis. Gardez vos modifications privées.
+
+Interdiction d’utilisation commerciale
+Ne vendez pas, ne louez pas, ne monétisez pas, ne concédez pas de licence payante et n’exploitez pas autrement VALK ou ses dérivés à des fins commerciales. Cela comprend l’accès ou l’assistance payants, les revenus publicitaires ou d’affiliation liés à la distribution de VALK, les modules payants fondés sur VALK, la distribution de VALK avec un autre produit et l’utilisation de son code ou de ses ressources dans un client commercial ou un service hébergé. Proposer gratuitement une version compilée n’autorise pas sa monétisation indirecte.
+
+Attribution et marque
+Ne vous attribuez pas la paternité ou la propriété du travail d’autrui, ne retirez pas les mentions de droits d’auteur ou de licence, ne présentez pas VALK comme votre propre produit sous une autre marque et ne laissez pas entendre qu’une version modifiée a reçu une approbation officielle. Cette licence ne confère aucun droit sur les marques. Vous conservez les droits dont vous disposez sur vos modifications originales, sous réserve des restrictions applicables aux éléments de VALK qu’elles contiennent.
+
+GitHub et droits des tiers
+GitHub et ses utilisateurs conservent les droits accordés par les conditions d’utilisation de GitHub, notamment celui de consulter un dépôt public et d’en créer une copie dérivée sur GitHub. Cette exception ne confère aucun droit distinct de publier des versions modifiées, de commercialiser des dépôts dérivés ou de redistribuer VALK au-delà de ces droits. N’incluez pas vos modifications privées dans des dépôts dérivés publics.
+Les logiciels, polices, icônes, illustrations et autres éléments de tiers restent soumis à leurs propres licences, qui régissent leurs composants respectifs. Le présent accord ne révoque pas les droits déjà accordés par d’autres licences et ne limite pas les droits auxquels le droit applicable interdit de renoncer, notamment en matière d’interopérabilité.
+
+Minecraft
+VALK est un projet non officiel. Il n’est ni approuvé par Mojang ou Microsoft ni associé à ces sociétés. Une copie sous licence de Minecraft Java Edition est nécessaire pour jouer. Aucun droit sur Minecraft, les comptes Microsoft, les services tiers ou leurs ressources n’est accordé. L’archive originale de Minecraft n’est pas incluse.
+
+Résiliation et garantie
+Si vous n’acceptez pas cette licence, n’exercez pas les droits qu’elle accorde. Vous pouvez y mettre fin en cessant d’utiliser le logiciel et en supprimant vos copies. Les titulaires de droits peuvent la résilier en cas de manquement substantiel, dans la mesure permise par la loi. À la résiliation, cessez d’utiliser les copies réalisées au titre de cette licence et supprimez-les.
+Dans les limites autorisées par la loi, le logiciel est fourni en l’état, sans garantie d’adéquation à un usage particulier, de qualité marchande ou d’absence de contrefaçon. Aucune disposition ne limite les protections impératives des consommateurs ni n’exclut une responsabilité qui ne peut être légalement exclue.
+
+Autres autorisations
+Pour la redistribution, l’utilisation commerciale ou toute autre autorisation, obtenez au préalable l’accord écrit des titulaires des droits concernés. Écrivez à encrypted@valkclient.com. Cet accord ne restreint pas le droit des titulaires d’accorder des licences distinctes sur leurs propres travaux.

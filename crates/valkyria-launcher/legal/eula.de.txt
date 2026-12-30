@@ -1,0 +1,31 @@
+VALK · Lizenz zur persönlichen Nutzung und EULA
+20. Dezember 2026 · Version 1.0
+
+Geltungsbereich
+Copyright © 2026 Mitwirkende an VALK. Alle Rechte vorbehalten, soweit nachstehend nichts anderes bestimmt ist. Diese Vereinbarung gilt für den VALK-Launcher, den Muninn-Client, deren Quellcode und Binärdateien sowie die Originalressourcen von VALK, zu deren Lizenzierung die Rechteinhaber berechtigt sind. Sie gilt für Kopien, die nach dieser Vereinbarung verbreitet werden. Der öffentliche Zugang zum Quellcode ermöglicht es dir, VALK zu untersuchen und anzupassen. Er gewährt kein allgemeines Recht zur Weiterverbreitung oder kommerziellen Verwertung.
+
+Deine persönliche Kopie
+Die Rechteinhaber gewähren dir als natürlicher Person eine weltweite, gebührenfreie, nicht ausschließliche und nicht übertragbare Lizenz, VALK ausschließlich für deinen persönlichen, nicht kommerziellen Gebrauch zu lesen, herunterzuladen, privat zu kopieren, zu kompilieren, zu installieren, auszuführen, zu untersuchen und zu ändern. Du darfst private Sicherungskopien aufbewahren und eigene geänderte Versionen auf Geräten ausführen, die du kontrollierst. Du darfst auf Mehrspielerservern unter Einhaltung ihrer Regeln spielen. Du darfst Links zum offiziellen Projekt teilen.
+
+Keine Weiterverbreitung
+Außer im Rahmen der nachstehenden Plattformrechte oder mit vorheriger schriftlicher Erlaubnis darfst du die Software, ihren Quellcode, ihre Ressourcen oder geänderte Versionen weder ganz noch teilweise veröffentlichen, verbreiten, unterlizenzieren, hochladen, spiegeln, verleihen oder an andere weitergeben. Dies umfasst kostenlose Downloads, neu gepackte Versionen, Patches mit VALK-Code, Modpacks und geänderte Versionen, die du mit Freunden teilst. Halte deine Änderungen privat.
+
+Keine kommerzielle Nutzung
+Du darfst VALK oder daraus abgeleitete Werke nicht verkaufen, vermieten, monetarisieren, gegen Gebühr lizenzieren oder anderweitig zu kommerziellen Zwecken verwerten. Dies umfasst kostenpflichtigen Zugang oder Support, Werbe- oder Provisionseinnahmen aus der Verbreitung von VALK, kostenpflichtige Erweiterungen auf Basis von VALK, die Bündelung mit anderen Produkten und die Verwendung von Code oder Ressourcen in einem kommerziellen Client oder gehosteten Dienst. Das kostenlose Anbieten einer Programmversion erlaubt keine indirekte Monetarisierung.
+
+Urheberschaft und Marken
+Gib dich nicht als Urheber oder Eigentümer fremder Werke aus. Entferne keine Urheberrechts- oder Lizenzhinweise, vermarkte VALK nicht unter anderer Marke als eigenes Produkt und erwecke nicht den Eindruck, eine geänderte Version sei offiziell gebilligt. Diese Lizenz gewährt keine Markenrechte. Deine Rechte an deinen eigenen schöpferischen Änderungen bleiben vorbehaltlich der Beschränkungen für darin enthaltenes VALK-Material bestehen.
+
+GitHub und Rechte Dritter
+GitHub und seine Nutzer behalten die ihnen durch die GitHub-Nutzungsbedingungen gewährten Rechte. Dazu gehören das Anzeigen und das Erstellen eines Forks eines öffentlichen Repositorys innerhalb von GitHub. Diese Ausnahme gewährt kein eigenständiges Recht, geänderte Versionen zu veröffentlichen, Forks kommerziell zu verwerten oder VALK über diese Rechte hinaus weiterzuverbreiten. Nimm private Änderungen nicht in öffentliche Forks auf.
+Software, Schriftarten, Symbole, Grafiken und sonstige Materialien Dritter unterliegen weiterhin ihren eigenen Lizenzen. Diese sind für die jeweiligen Komponenten maßgeblich. Diese Vereinbarung widerruft keine bereits durch andere Lizenzen gewährten Rechte und beschränkt keine Rechte, auf die nach geltendem Recht nicht verzichtet werden kann. Dazu zählen gegebenenfalls auch Rechte zur Herstellung der Interoperabilität.
+
+Minecraft
+VALK ist ein inoffizielles Projekt. Es wurde weder von Mojang noch von Microsoft genehmigt und steht mit keinem der Unternehmen in Verbindung. Zum Spielen benötigst du eine lizenzierte Kopie von Minecraft Java Edition. Es werden keine Rechte an Minecraft, Microsoft-Konten, Diensten Dritter oder deren Ressourcen gewährt. Das ursprüngliche Minecraft-Archiv ist nicht enthalten.
+
+Beendigung und Gewährleistung
+Wenn du diese Lizenz nicht akzeptierst, nutze die darin eingeräumten Befugnisse nicht. Du kannst die Lizenz beenden, indem du die Nutzung einstellst und deine Kopien löschst. Die Rechteinhaber können sie bei einem wesentlichen Verstoß kündigen, soweit gesetzlich zulässig. Stelle bei Beendigung die Nutzung der unter dieser Lizenz erstellten Kopien ein und entferne sie.
+Soweit gesetzlich zulässig, wird die Software im vorliegenden Zustand ohne Gewähr für die Eignung für einen bestimmten Zweck, die Marktgängigkeit oder die Nichtverletzung von Rechten Dritter bereitgestellt. Zwingende Verbraucherschutzrechte bleiben unberührt. Eine gesetzlich nicht ausschließbare Haftung wird nicht ausgeschlossen.
+
+Weitere Genehmigungen
+Für die Weiterverbreitung, kommerzielle Nutzung oder sonstige Genehmigungen musst du vorab die schriftliche Erlaubnis der jeweiligen Rechteinhaber einholen. Kontakt unter encrypted@valkclient.com. Diese Vereinbarung hindert Rechteinhaber nicht daran, ihre eigenen Werke gesondert zu lizenzieren.
