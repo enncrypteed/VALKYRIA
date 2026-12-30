@@ -11,6 +11,11 @@ Press **Right Shift** in a world to open the mod menu. You can keep a separate p
 - **Set up your HUD.** Open **Edit HUD** and drag a widget into place. Hold **Ctrl** and click several widgets to move them together. Press **P** to preview the layout or **Ctrl + Z** to undo a change.
 - **Turn down one sound.** If you like the rain but hate the thunder, open **Individual sounds** in the sound settings and search for `Thunder`. You can preview it and adjust its volume without touching the rain.
 - **Pick a cape.** All 179 capes are available in the launcher and in the in-game wardrobe. You can also import your own design for local use.
+- **Explore Radio.** Search for a city or zoom into a group of stations. The [map](docs/Radio-map.md) works offline. Listening requires an internet connection.
+
+## Signal Hall
+
+[Generate a redstone calculator world](tools/signal-hall/) for Singleplayer. The blue console starts at 5 + 7. Flip the leftmost 4 off and watch the answer change to 8.
 
 ## Build on Windows
 
