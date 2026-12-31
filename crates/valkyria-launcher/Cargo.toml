@@ -1,6 +1,6 @@
 [package]
 name = "valkyria-launcher"
-version = "0.2.14"
+version = "0.2.15"
 edition = "2024"
 license-file.workspace = true
 publish.workspace = true

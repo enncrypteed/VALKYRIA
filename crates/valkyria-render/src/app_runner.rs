@@ -10,7 +10,7 @@ use valkyria_core::ChunkPos;
 use valkyria_mesher::BakedBlockCache;
 use valkyria_world::ClientWorld;
 use winit::application::ApplicationHandler;
-use winit::dpi::PhysicalSize;
+use winit::dpi::{PhysicalPosition, PhysicalSize};
 use winit::event::{
     DeviceEvent, DeviceId, ElementState, KeyEvent, MouseButton, MouseScrollDelta, WindowEvent,
 };
@@ -679,8 +679,35 @@ pub(crate) fn dispatch_fullscreen_exclusive(
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum MouseRelease {
+    Menu,
+    FocusLost,
+}
+
+fn crosshair(size: PhysicalSize<u32>) -> Option<PhysicalPosition<u32>> {
+    (size.width > 0 && size.height > 0)
+        .then(|| PhysicalPosition::new(size.width / 2, size.height / 2))
+}
+
+fn release_target(
+    reason: MouseRelease,
+    grabbed: bool,
+    focused: bool,
+    size: PhysicalSize<u32>,
+) -> Option<PhysicalPosition<u32>> {
+    if reason == MouseRelease::Menu && grabbed && focused {
+        crosshair(size)
+    } else {
+        None
+    }
+}
+
 impl App {
     pub(crate) fn shutdown_renderer(&mut self) {
+        if self.mouse_grabbed {
+            self.release_mouse(MouseRelease::FocusLost);
+        }
         if let Some(RenderHost::Pipelined(ref mut p)) = self.renderer {
             p.shutdown();
         }
@@ -861,19 +888,42 @@ impl App {
         }
     }
 
-    pub(crate) fn grab_mouse(&mut self) {
-        if let Some(win) = &self.window {
-            let _ = win
-                .set_cursor_grab(CursorGrabMode::Locked)
-                .or_else(|_| win.set_cursor_grab(CursorGrabMode::Confined));
-            win.set_cursor_visible(false);
-            self.mouse_grabbed = true;
+    fn grab_mouse(&mut self) {
+        let Some(win) = self.window.as_ref().filter(|w| w.has_focus()) else { return };
+        let Some(center) = crosshair(win.inner_size()) else { return };
+
+        // Windows locks the cursor to its current pixel, even after a menu click.
+        #[cfg(windows)]
+        let _ = win.set_cursor_position(center);
+        if let Err(error) = win.set_cursor_grab(CursorGrabMode::Locked)
+            .or_else(|_| win.set_cursor_grab(CursorGrabMode::Confined))
+        {
+            log::warn!("Could not capture the mouse: {error}");
+            win.set_cursor_visible(true);
+            return;
         }
+        win.set_cursor_visible(false);
+        self.mouse_grabbed = true;
+        self.mouse_x_px = center.x as f32;
+        self.mouse_y_px = center.y as f32;
     }
 
-    pub(crate) fn release_mouse(&mut self) {
+    fn release_mouse(&mut self, reason: MouseRelease) {
         if let Some(win) = &self.window {
+            let target = release_target(reason, self.mouse_grabbed, win.has_focus(), win.inner_size());
+            // Wayland only accepts a position hint before unlocking. X11 can
+            // also warp while confined. Windows must remove the pixel clip first.
+            #[cfg(target_os = "linux")]
+            if let Some(center) = target {
+                let _ = win.set_cursor_position(center);
+            }
             let _ = win.set_cursor_grab(CursorGrabMode::None);
+            if let Some(center) = target {
+                #[cfg(not(target_os = "linux"))]
+                let _ = win.set_cursor_position(center);
+                self.mouse_x_px = center.x as f32;
+                self.mouse_y_px = center.y as f32;
+            }
             win.set_cursor_visible(true);
         }
         self.mouse_grabbed = false;
@@ -888,6 +938,26 @@ impl App {
         self.right_mouse_down = false;
         self.middle_mouse_down = false;
     }
+}
+
+#[test]
+fn cursor_release_centers_only_on_leaving_focused_gameplay() {
+    let size = PhysicalSize::new(1920, 1080);
+    assert_eq!(
+        release_target(MouseRelease::Menu, true, true, size),
+        Some(PhysicalPosition::new(960, 540))
+    );
+    assert_eq!(release_target(MouseRelease::Menu, false, true, size), None);
+    assert_eq!(release_target(MouseRelease::Menu, true, false, size), None);
+    assert_eq!(release_target(MouseRelease::FocusLost, true, true, size), None);
+}
+
+#[test]
+fn cursor_center_uses_current_physical_size() {
+    assert_eq!(crosshair(PhysicalSize::new(855, 481)), Some(PhysicalPosition::new(427, 240)));
+    assert_eq!(crosshair(PhysicalSize::new(2560, 1440)), Some(PhysicalPosition::new(1280, 720)));
+    assert_eq!(crosshair(PhysicalSize::new(0, 720)), None);
+    assert_eq!(crosshair(PhysicalSize::new(1280, 0)), None);
 }
 
 pub(crate) fn keycode_to_hotbar_slot(code: KeyCode) -> Option<u8> {
@@ -1053,7 +1123,7 @@ impl ApplicationHandler for App {
                 self.pending_right_click = 0;
                 self.pending_middle_click = false;
                 self.pending_focus_lost = true;
-                self.release_mouse();
+                self.release_mouse(MouseRelease::FocusLost);
                 if self.exclusive_fullscreen && self.window.as_ref().is_some_and(|w| w.fullscreen().is_some()) {
                     self.set_fullscreen_exclusive(false, true);
                 }
@@ -1063,7 +1133,7 @@ impl ApplicationHandler for App {
                     self.set_fullscreen_exclusive(true, false);
                 }
             }
-            WindowEvent::CursorMoved { position, .. } => {
+            WindowEvent::CursorMoved { position, .. } if !self.mouse_grabbed => {
                 self.mouse_x_px = position.x as f32;
                 self.mouse_y_px = position.y as f32;
             }
@@ -1161,7 +1231,7 @@ impl ApplicationHandler for App {
                                     self.pending_escape = true;
                                 }
                             } else if self.mouse_grabbed {
-                                self.release_mouse();
+                                self.release_mouse(MouseRelease::Menu);
                             } else {
                                 self.shutdown_renderer();
                                 event_loop.exit();
@@ -1410,6 +1480,10 @@ impl App {
     fn apply_pending_resize(&mut self) {
         let Some(size) = self.pending_resize.take(self.display_size) else { return };
         self.display_size = (size.width, size.height);
+        if self.mouse_grabbed && let Some(center) = crosshair(size) {
+            self.mouse_x_px = center.x as f32;
+            self.mouse_y_px = center.y as f32;
+        }
         let fullscreen = self.window.as_ref().is_some_and(|win| win.fullscreen().is_some());
         match &mut self.renderer {
             Some(RenderHost::Sync(gpu)) => gpu.resize_window(size, fullscreen),
@@ -1901,7 +1975,7 @@ impl App {
                 // Sync OS cursor grab/visibility when interactive screens open or close
                 if job.frame_extras.screen_open {
                     if !self.screen_open || self.mouse_grabbed {
-                        self.release_mouse();
+                        self.release_mouse(MouseRelease::Menu);
                     }
                     self.screen_open = true;
                 } else if self.screen_open {
