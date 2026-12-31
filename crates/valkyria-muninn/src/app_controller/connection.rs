@@ -202,24 +202,18 @@ impl AppController {
                             online.username,
                             online.uuid
                         );
-                        let session_clone = online.clone();
+                        use valkyria_auth::live_oauth::{SessionServerClient, SystemHttpTransport};
+                        let sessions = SessionServerClient::new(SystemHttpTransport::default());
                         valkyria_protocol::connect_online_with_settings(
                             &host_owned,
                             port,
                             &online.username,
                             settings_opt,
-                            move |server_hash| {
-                                use valkyria_auth::live_oauth::{
-                                    HttpTransport, PowerShellHttpTransport, build_join_server_http_request,
-                                    parse_join_server_response,
-                                };
-                                let payload = session_clone
-                                    .build_session_join_request(server_hash.to_owned())
-                                    .map_err(|e| format!("{e}"))?;
-                                let request = build_join_server_http_request(&payload).map_err(|e| format!("{e}"))?;
-                                let transport = PowerShellHttpTransport::default();
-                                let response = transport.execute(&request).map_err(|e| format!("{e}"))?;
-                                parse_join_server_response(&response).map_err(|e| format!("{e}"))
+                            |server_hash| {
+                                sessions
+                                    .join_server_with_hash(&online, server_hash)
+                                    .map(|_| ())
+                                    .map_err(|error| error.to_string())
                             },
                         )
                         .map(|(handle, info)| (handle.into_protocol_client(), info))

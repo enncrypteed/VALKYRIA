@@ -23,30 +23,9 @@ struct Service {
 thread_local! {static SERVICE:RefCell<Option<Service>>=const{RefCell::new(None)};}
 fn directory(path: &str) -> Option<Vec<serde_json::Value>> {
     for host in ["de1", "at1", "nl1"] {
-        let mut cmd = std::process::Command::new("curl.exe");
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            cmd.creation_flags(0x08000000);
-        }
-        let Ok(out) = cmd
-            .args([
-                "-q",
-                "-fsS",
-                "--max-time",
-                "8",
-                "--max-filesize",
-                "2097152",
-                "-A",
-                "VALKYRIA/1.0",
-                &format!("https://{host}.api.radio-browser.info/json/{path}"),
-            ])
-            .output()
-        else {
-            continue;
-        };
-        if out.status.success()
-            && let Ok(data) = serde_json::from_slice(&out.stdout)
+        let url = format!("https://{host}.api.radio-browser.info/json/{path}");
+        if let Ok(bytes) = valkyria_http::download(&url, Duration::from_secs(8), 2 * 1024 * 1024)
+            && let Ok(data) = serde_json::from_slice(&bytes)
         {
             return Some(data);
         }

@@ -17,11 +17,21 @@ Press **Right Shift** in a world to open the mod menu. You can keep a separate p
 
 [Generate a redstone calculator world](tools/signal-hall/) for Singleplayer. The blue console starts at 5 + 7. Flip the leftmost 4 off and watch the answer change to 8.
 
+## Install
+
+Choose your platform on [valkclient.com](https://valkclient.com/#get) or download a [GitHub release](https://github.com/enncrypteed/VALKYRIA/releases/latest).
+
+- **Windows x64** — Run the setup EXE and choose an installation folder.
+- **Linux x86_64** — Run `sh VALKYRIA-Setup-Linux-x86_64.run` from the download folder as your normal user.
+- **macOS 12 or later** — The universal preview supports Intel and Apple Silicon. Drag VALKYRIA into Applications. The app is ad hoc signed and has not been notarized.
+
+The launcher and client handle HTTPS internally with ureq and rustls. The [installer guide](tools/installer/) covers building and testing each package.
+
 ## Build on Windows
 
 Install [Rust](https://rustup.rs/) and a native linker. We tested the 64-bit GNU toolchain with MinGW-w64 and `windres` for the app icons.
 
-Open PowerShell in the repository folder and run these two commands.
+From the repository folder, run the following commands in a terminal.
 
 ```powershell
 cargo build --locked --profile fast

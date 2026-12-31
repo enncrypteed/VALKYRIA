@@ -8,6 +8,7 @@ description = "Valk Minecraft 1.8.9 client"
 build = "../../branding/windows.rs"
 
 [dependencies]
+valkyria-http = { path = "../valkyria-http" }
 flate2.workspace = true
 image = { workspace = true, features = ["bmp", "jpeg", "webp", "gif", "tga", "tiff", "ico", "pnm", "qoi", "hdr", "dds", "ff", "exr"] }
 resvg = { version = "0.47", default-features = false }

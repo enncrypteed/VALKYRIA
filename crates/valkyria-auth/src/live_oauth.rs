@@ -3,17 +3,12 @@
 //! Minecraft Services -> Mojang SessionServer Join, plus encrypted multi-account
 //! disk caching (`AccountStore` -> `.local/auth_cache.json`).
 //!
-//! This module is intentionally HTTP-client-agnostic via [`HttpTransport`] and uses
-//! only `std` plus existing `valkyria-auth` dependencies (`aes`, `cfb8`, `cipher`,
-//! `sha1`, `serde`, `serde_json`, `thiserror`). Lightweight out-of-the-box transports
-//! ([`PowerShellHttpTransport`] on Windows and [`CurlHttpTransport`] cross-platform)
-//! are also provided so the full online flow can run without adding heavy HTTP crates.
+//! The launcher and multiplayer handshake share an in-process HTTPS transport.
+//! Tests can supply an in-memory implementation of [`HttpTransport`].
 
 use std::collections::VecDeque;
 use std::fs;
-use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::thread;
@@ -44,7 +39,7 @@ pub const DEFAULT_AUTH_CACHE_PATH: &str = ".local/auth_cache.json";
 /// Minecraft access tokens before they expire mid-session.
 pub const DEFAULT_EXPIRY_LEEWAY_SECS: u64 = 300;
 
-/// Default HTTP timeout in seconds for the built-in shell HTTP transports.
+/// Default timeout for an authentication request, in seconds.
 pub const DEFAULT_HTTP_TIMEOUT_SECS: u64 = 30;
 
 /// Computes the Mojang 1.8.9 signed two's-complement SHA-1 server hash hex string
@@ -377,306 +372,38 @@ fn percent_encode_form_component(input: &str, out: &mut String) {
     }
 }
 
-// Built-In Lightweight Transports (Windows PowerShell/.NET & Cross-Platform curl)
-
-/// Lightweight Windows HTTPS transport backed by PowerShell + .NET `System.Net.Http.HttpClient`
-/// (which uses Windows Schannel TLS 1.2/1.3 and system root certificates).
-///
-/// Request metadata, headers, and bodies are passed via stdin JSON rather than command-line
-/// arguments so OAuth tokens are never exposed in process argument lists.
+/// Blocking HTTPS on the existing authentication and multiplayer worker threads.
 #[derive(Debug, Clone)]
-pub struct PowerShellHttpTransport {
-    pub timeout_secs: u64,
-}
-
-impl Default for PowerShellHttpTransport {
-    fn default() -> Self {
-        Self {
-            timeout_secs: DEFAULT_HTTP_TIMEOUT_SECS,
-        }
-    }
-}
-
-impl PowerShellHttpTransport {
-    /// Creates a PowerShell/.NET transport with a custom request timeout in seconds.
-    pub fn new(timeout_secs: u64) -> Self {
-        Self { timeout_secs }
-    }
-}
-
-#[derive(Serialize)]
-struct PsBridgeRequest<'a> {
-    method: &'a str,
-    url: &'a str,
-    headers: &'a [(String, String)],
-    body_b64: Option<String>,
-    timeout_secs: u64,
-}
-
-#[derive(Deserialize)]
-struct PsBridgeResponse {
-    status: u16,
-    #[serde(default)]
-    headers: Vec<(String, String)>,
-    body_b64: String,
-}
-
-impl HttpTransport for PowerShellHttpTransport {
-    fn execute(&self, request: &HttpRequest) -> Result<HttpResponse, LiveAuthError> {
-        let bridge_req = PsBridgeRequest {
-            method: request.method.as_str(),
-            url: &request.url,
-            headers: &request.headers,
-            body_b64: request.body.as_deref().map(base64_encode),
-            timeout_secs: self.timeout_secs.max(1),
-        };
-        let stdin_json = serde_json::to_vec(&bridge_req)?;
-
-        // Uses .NET HttpClient via stdin JSON and emits ASCII JSON on stdout.
-        // Preserves full response bodies for 400/401/404 and handles 204 No Content.
-        const PS_SCRIPT: &str = r#"
-$ErrorActionPreference = 'Stop'
-Add-Type -AssemblyName System.Net.Http
-[System.Net.ServicePointManager]::SecurityProtocol = [System.Net.SecurityProtocolType]::Tls12 -bor 3072
-$raw = [Console]::In.ReadToEnd()
-$req = ConvertFrom-Json -InputObject $raw
-$handler = New-Object System.Net.Http.HttpClientHandler
-$client = New-Object System.Net.Http.HttpClient($handler)
-$client.Timeout = [TimeSpan]::FromSeconds([double]$req.timeout_secs)
-try {
-    $method = New-Object System.Net.Http.HttpMethod($req.method)
-    $msg = New-Object System.Net.Http.HttpRequestMessage($method, $req.url)
-    $contentType = $null
-    foreach ($h in $req.headers) {
-        $k = [string]$h[0]
-        $v = [string]$h[1]
-        if ($k.Equals('Content-Type', [System.StringComparison]::OrdinalIgnoreCase)) {
-            $contentType = $v
-        } else {
-            [void]$msg.Headers.TryAddWithoutValidation($k, $v)
-        }
-    }
-    if ($null -ne $req.body_b64) {
-        $bytes = [Convert]::FromBase64String([string]$req.body_b64)
-        $content = New-Object System.Net.Http.ByteArrayContent(,$bytes)
-        if ($null -ne $contentType) {
-            $content.Headers.TryAddWithoutValidation('Content-Type', $contentType) | Out-Null
-        }
-        $msg.Content = $content
-    }
-    $resp = $client.SendAsync($msg).GetAwaiter().GetResult()
-    $respBytes = $resp.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult()
-    $hdrs = @()
-    foreach ($h in $resp.Headers) {
-        $hdrs += ,@([string]$h.Key, ([string]::Join(', ', $h.Value)))
-    }
-    foreach ($h in $resp.Content.Headers) {
-        $hdrs += ,@([string]$h.Key, ([string]::Join(', ', $h.Value)))
-    }
-    $out = [PSCustomObject]@{
-        status = [int]$resp.StatusCode
-        headers = $hdrs
-        body_b64 = [Convert]::ToBase64String($respBytes)
-    }
-    [Console]::Out.Write(($out | ConvertTo-Json -Compress -Depth 5))
-} finally {
-    $client.Dispose()
-}
-"#;
-
-        let mut child = Command::new("powershell.exe")
-            .args([
-                "-NoLogo",
-                "-NoProfile",
-                "-NonInteractive",
-                "-ExecutionPolicy",
-                "Bypass",
-                "-Command",
-                PS_SCRIPT,
-            ])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|e| LiveAuthError::Transport(format!("failed to spawn powershell.exe: {e}")))?;
-
-        if let Some(mut stdin) = child.stdin.take() {
-            stdin.write_all(&stdin_json).map_err(|e| {
-                LiveAuthError::Transport(format!("failed writing request to powershell stdin: {e}"))
-            })?;
-        }
-
-        let output = child.wait_with_output().map_err(|e| {
-            LiveAuthError::Transport(format!("failed waiting on powershell.exe: {e}"))
-        })?;
-
-        if !output.status.success() {
-            let stderr = String::from_utf8_lossy(&output.stderr);
-            return Err(LiveAuthError::Transport(format!(
-                "powershell HTTP bridge exited with {}: {}",
-                output.status,
-                stderr.trim()
-            )));
-        }
-
-        let parsed: PsBridgeResponse = serde_json::from_slice(&output.stdout).map_err(|e| {
-            LiveAuthError::Transport(format!(
-                "invalid JSON from powershell HTTP bridge: {e} (stdout: {})",
-                String::from_utf8_lossy(&output.stdout).trim()
-            ))
-        })?;
-
-        let body = base64_decode(&parsed.body_b64).map_err(|e| {
-            LiveAuthError::Transport(format!("invalid base64 body from powershell bridge: {e}"))
-        })?;
-
-        Ok(HttpResponse {
-            status: parsed.status,
-            headers: parsed.headers,
-            body,
-        })
-    }
-}
-
-/// Lightweight cross-platform HTTPS transport backed by the system `curl` executable
-/// (built into Windows 10/11+, macOS, and most Linux distributions).
-#[derive(Debug, Clone)]
-pub struct CurlHttpTransport {
-    pub curl_binary: String,
-    pub timeout_secs: u64,
-}
-
-impl Default for CurlHttpTransport {
-    fn default() -> Self {
-        Self {
-            curl_binary: if cfg!(windows) {
-                "curl.exe".to_owned()
-            } else {
-                "curl".to_owned()
-            },
-            timeout_secs: DEFAULT_HTTP_TIMEOUT_SECS,
-        }
-    }
-}
-
-impl CurlHttpTransport {
-    /// Creates a `curl` transport with a custom timeout in seconds.
-    pub fn new(timeout_secs: u64) -> Self {
-        Self {
-            timeout_secs,
-            ..Self::default()
-        }
-    }
-}
-
-impl HttpTransport for CurlHttpTransport {
-    fn execute(&self, request: &HttpRequest) -> Result<HttpResponse, LiveAuthError> {
-        const STATUS_SENTINEL: &str = "\n__VALKYRIA_HTTP_STATUS__:";
-
-        let mut cmd = Command::new(&self.curl_binary);
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-        }
-        cmd.args([
-            "--silent",
-            "--show-error",
-            "--max-time",
-            &self.timeout_secs.max(1).to_string(),
-            "--request",
-            request.method.as_str(),
-            "--write-out",
-            &format!("{STATUS_SENTINEL}%{{http_code}}"),
-        ]);
-
-        for (k, v) in &request.headers {
-            cmd.arg("--header").arg(format!("{k}: {v}"));
-        }
-
-        if request.body.is_some() {
-            cmd.args(["--data-binary", "@-"]);
-        }
-
-        cmd.arg(&request.url)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
-
-        let mut child = cmd.spawn().map_err(|e| {
-            LiveAuthError::Transport(format!("failed to spawn {}: {e}", self.curl_binary))
-        })?;
-
-        if let Some(body) = &request.body
-            && let Some(mut stdin) = child.stdin.take()
-        {
-            stdin.write_all(body).map_err(|e| {
-                LiveAuthError::Transport(format!("failed writing body to curl stdin: {e}"))
-            })?;
-        }
-
-        let output = child
-            .wait_with_output()
-            .map_err(|e| LiveAuthError::Transport(format!("failed waiting on curl: {e}")))?;
-
-        if !output.status.success() {
-            let stderr = String::from_utf8_lossy(&output.stderr);
-            return Err(LiveAuthError::Transport(format!(
-                "curl exited with {}: {}",
-                output.status,
-                stderr.trim()
-            )));
-        }
-
-        let sentinel = STATUS_SENTINEL.as_bytes();
-        let pos = output
-            .stdout
-            .windows(sentinel.len())
-            .rposition(|w| w == sentinel)
-            .ok_or_else(|| {
-                LiveAuthError::Transport("curl output missing HTTP status sentinel".to_owned())
-            })?;
-
-        let body = output.stdout[..pos].to_vec();
-        let status_bytes = &output.stdout[pos + sentinel.len()..];
-        let status_str = std::str::from_utf8(status_bytes)
-            .map_err(|_| LiveAuthError::Transport("non-UTF8 HTTP status from curl".to_owned()))?
-            .trim();
-        let status: u16 = status_str.parse().map_err(|_| {
-            LiveAuthError::Transport(format!("invalid HTTP status from curl: '{status_str}'"))
-        })?;
-
-        Ok(HttpResponse {
-            status,
-            headers: Vec::new(),
-            body,
-        })
-    }
-}
-
-/// Platform default transport: [`PowerShellHttpTransport`] on Windows, [`CurlHttpTransport`] elsewhere.
-#[derive(Debug, Clone)]
-pub enum SystemHttpTransport {
-    PowerShell(PowerShellHttpTransport),
-    Curl(CurlHttpTransport),
+pub struct SystemHttpTransport {
+    timeout: Duration,
 }
 
 impl Default for SystemHttpTransport {
     fn default() -> Self {
-        if cfg!(windows) {
-            Self::PowerShell(PowerShellHttpTransport::default())
-        } else {
-            Self::Curl(CurlHttpTransport::default())
-        }
+        Self::new(DEFAULT_HTTP_TIMEOUT_SECS)
+    }
+}
+
+impl SystemHttpTransport {
+    pub fn new(timeout_secs: u64) -> Self {
+        Self { timeout: Duration::from_secs(timeout_secs.max(1)) }
     }
 }
 
 impl HttpTransport for SystemHttpTransport {
     fn execute(&self, request: &HttpRequest) -> Result<HttpResponse, LiveAuthError> {
-        match self {
-            Self::PowerShell(t) => t.execute(request),
-            Self::Curl(t) => t.execute(request),
-        }
+        let response = valkyria_http::send_https(
+            request.method.as_str(),
+            &request.url,
+            &request.headers,
+            request.body.as_deref(),
+            self.timeout,
+        ).map_err(LiveAuthError::Transport)?;
+        Ok(HttpResponse {
+            status: response.status,
+            headers: response.headers,
+            body: response.body,
+        })
     }
 }
 
@@ -1119,10 +846,18 @@ impl<T: HttpTransport> SessionServerClient<T> {
         public_key_der: &[u8],
     ) -> Result<SessionJoinRequest, LiveAuthError> {
         let server_hash = mojang_sha1_hex(server_id, shared_secret, public_key_der);
+        self.join_server_with_hash(session, &server_hash)
+    }
+
+    /// The protocol client already computed the signed server hash for this connection.
+    pub fn join_server_with_hash(
+        &self,
+        session: &AccountSession,
+        server_hash: &str,
+    ) -> Result<SessionJoinRequest, LiveAuthError> {
         let payload = session.build_session_join_request(server_hash)?;
-        let http_req = build_join_server_http_request(&payload)?;
-        let http_resp = self.transport.execute(&http_req)?;
-        parse_join_server_response(&http_resp)?;
+        let request = build_join_server_http_request(&payload)?;
+        parse_join_server_response(&self.transport.execute(&request)?)?;
         Ok(payload)
     }
 }
@@ -2723,6 +2458,30 @@ mod tests {
                 403,
                 r#"{"error":"ForbiddenOperationException","errorMessage":"Invalid token"}"#
             )),
+            Err(LiveAuthError::SessionJoinRejected { status: 403, .. })
+        ));
+    }
+
+    #[test]
+    fn online_join_uses_the_protocol_hash_and_rejects_denied_sessions() {
+        let transport = MockHttpTransport::new();
+        transport.push_response(HttpResponse::empty(204));
+        transport.push_response(HttpResponse::empty(403));
+        let client = SessionServerClient::new(&transport);
+        let id = "069a79f444e94726a5befca90e38aaf5";
+        let session = AccountSession::online("Tester", id, "test-token").unwrap();
+        client.join_server_with_hash(&session, "-a0b1").unwrap();
+        let requests = transport.recorded_requests();
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].url, endpoints::MOJANG_SESSION_JOIN_URL);
+        assert_eq!(requests[0].method, HttpMethod::Post);
+        let body: serde_json::Value =
+            serde_json::from_slice(requests[0].body.as_deref().unwrap()).unwrap();
+        assert_eq!(body["serverId"], "-a0b1");
+        assert_eq!(body["selectedProfile"], id);
+        assert_eq!(body["accessToken"], "test-token");
+        assert!(matches!(
+            client.join_server_with_hash(&session, "a0b1"),
             Err(LiveAuthError::SessionJoinRejected { status: 403, .. })
         ));
     }

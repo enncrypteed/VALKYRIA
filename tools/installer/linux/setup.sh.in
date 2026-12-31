@@ -1,0 +1,140 @@
+#!/bin/sh
+# VALKYRIA · Linux x86_64 · @@VERSION@@
+# This script is also used as the header for the offline installer.
+set -eu
+umask 077
+action=install
+gui=false
+case ${1-} in
+  --help|-h)
+    printf '%s\n' 'VALKYRIA @@VERSION@@ · Linux x86_64' \
+      'sh VALKYRIA-Setup-Linux-x86_64.run [--check | --yes | --launch | --uninstall]' \
+      'Installs for this user in ~/.local/opt/valkyria. Close the game and launcher before updating.'
+    exit 0 ;;
+  --check) action=check ;;
+  --yes) ;;
+  --launch) action=launch ;;
+  --uninstall) action=uninstall ;;
+  '') if [ -n "${DISPLAY-}${WAYLAND_DISPLAY-}" ] && command -v zenity >/dev/null 2>&1; then gui=true; fi ;;
+  *) echo 'Unknown option. See --help.' >&2; exit 2 ;;
+esac
+die() {
+  printf 'VALKYRIA: %s\n' "$1" >&2
+  if "$gui"; then zenity --error --no-markup --title=VALKYRIA --text="$1" || :; fi
+  exit 1
+}
+[ "$(uname -s)/$(uname -m)" = Linux/x86_64 ] || die 'This package is for 64-bit x86 Linux.'
+case ${HOME-} in /*) ;; *) die 'Set HOME to an absolute path.' ;; esac
+case ${XDG_DATA_HOME-} in /*) data=$XDG_DATA_HOME ;; *) data=$HOME/.local/share ;; esac
+base="$HOME/.local/opt/valkyria"
+menu="$data/applications"
+entry="$menu/valkyria.desktop"
+marker='X-Valkyria-Installer=linux-user-v1'
+case "$base" in *:*|*'
+'*|*'\'*|*'"'*|*'$'*|*'`'*) die 'This home path cannot be used in a desktop shortcut.' ;; esac
+if "$gui"; then
+  zenity --question --no-markup --title="VALKYRIA @@VERSION@@" --ok-label=Install --cancel-label=Cancel \
+    --text="Install VALKYRIA for this user?
+
+$base
+
+An existing installation will be updated. Close the launcher and game first." || exit 0
+fi
+# Only remove files shipped by this installer. Leave user-added files intact.
+remove_previous() {
+  case "$1" in release.[a-zA-Z0-9][a-zA-Z0-9][a-zA-Z0-9][a-zA-Z0-9][a-zA-Z0-9][a-zA-Z0-9]) ;; *) return 0 ;; esac
+  dir="$base/$1"
+  [ ! -L "$dir" ] && [ -f "$dir/.valkyria-v1" ] && [ ! -L "$dir/lib" ] && [ ! -L "$dir/licenses" ] || return 0
+  rm -f -- "$dir/.valkyria-v1" "$dir/valkyria-launcher" "$dir/valkyria-muninn" "$dir/valkyria" "$dir/icon.png" \
+    "$dir/lib/libxcb-xkb.so.1" "$dir/lib/libxkbcommon-x11.so.0" \
+    @@NOTICE_FILES@@
+  rmdir "$dir/lib" "$dir/licenses" "$dir" 2>/dev/null || :
+}
+if [ "$action" != check ]; then
+  [ "$(id -u)" != 0 ] || die 'Run this per-user installer without sudo.'
+  [ ! -L "$base" ] || die "Unexpected symbolic link at $base"
+  if [ -e "$entry" ] || [ -L "$entry" ]; then
+    [ ! -L "$entry" ] && [ -f "$entry" ] && grep -Fxq "$marker" "$entry" || die "Refusing to overwrite an unrelated desktop entry at $entry"
+  fi
+fi
+if [ "$action" = uninstall ] && [ ! -d "$base" ]; then echo 'VALKYRIA is not installed here.'; exit 0; fi
+mkdir -p "$base"
+lock="$base/.install-lock"
+mkdir "$lock" 2>/dev/null || die 'Another VALKYRIA installation is in progress.'
+work='' shortcut=''
+cleanup() {
+  if [ -n "$shortcut" ]; then rm -f -- "$shortcut"; fi
+  if [ -n "$work" ]; then rm -rf -- "$work"; fi
+  rm -f -- "$lock/payload.tar.gz" "$lock/active"
+  rm -rf -- "$lock/test"
+  rmdir "$lock" 2>/dev/null || :
+}
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
+previous=''
+if [ -L "$base/current" ]; then
+  previous=$(readlink "$base/current")
+  case "$previous" in release.[a-zA-Z0-9][a-zA-Z0-9][a-zA-Z0-9][a-zA-Z0-9][a-zA-Z0-9][a-zA-Z0-9]) ;; *) die 'The current link belongs to another installation.' ;; esac
+  [ ! -L "$base/$previous" ] && [ -f "$base/$previous/.valkyria-v1" ] || die 'Installation marker missing.'
+elif [ -e "$base/current" ]; then
+  die "Cannot replace $base/current"
+fi
+if [ "$action" = uninstall ]; then
+  if [ -n "$previous" ]; then
+    rm -f -- "$base/current" "$entry"
+    remove_previous "$previous"
+  fi
+  cleanup; trap - EXIT
+  rmdir "$base" 2>/dev/null || :
+  echo 'VALKYRIA removed. Your profile and game files were kept.'
+  exit 0
+fi
+work=$(mktemp -d "$base/release.XXXXXX")
+pkg="$lock/payload.tar.gz"
+tail -n +@@START@@ "$0" > "$pkg" || die 'Could not read the installer.'
+digest=$(sha256sum < "$pkg")
+[ "${digest%% *}" = '@@HASH@@' ] || die 'The installer is incomplete or damaged.'
+tar -xzf "$pkg" -C "$work" || die 'Could not extract VALKYRIA.'
+# Confirm that the real Linux loader can resolve both executables before switching versions.
+for exe in valkyria-launcher valkyria-muninn; do
+  libs=$(LD_TRACE_LOADED_OBJECTS=1 "$work/$exe" 2>&1) || die "$libs"
+  case "$libs" in *'not found'*|*'not defined'*) die "Missing dependencies for $exe. Install ALSA and the GNU C runtime.
+$libs" ;; esac
+done
+mkdir "$lock/test"
+XDG_DATA_HOME="$lock/test" "$work/valkyria" --check-bundle || die 'Launcher could not open this bundle.'
+[ -d "$lock/test/valkyria/.local" ] || die 'Could not initialize a private launcher profile.'
+rm -rf -- "$lock/test"
+if [ "$action" = check ]; then
+  echo 'VALKYRIA installer verified.'
+  exit 0
+fi
+mkdir -p "$menu"
+shortcut=$(mktemp "$menu/.valkyria.XXXXXX")
+exe=$(printf '%s' "$base/current/valkyria" | sed 's/%/%%/g')
+cat > "$shortcut" <<EOF
+[Desktop Entry]
+Type=Application
+Name=VALKYRIA
+Comment=Launch Muninn for Minecraft 1.8.9
+Exec="$exe"
+Icon=$base/current/icon.png
+Terminal=false
+Categories=Game;
+$marker
+EOF
+chmod 644 "$shortcut"
+ln -s "${work##*/}" "$lock/active"
+mv -Tf "$lock/active" "$base/current"
+work=''
+mv -f "$shortcut" "$entry"
+shortcut=''
+remove_previous "$previous"
+cleanup; trap - EXIT
+printf 'Installed VALKYRIA @@VERSION@@\nLaunch from Applications or run "%s/current/valkyria"\n' "$base"
+if "$gui"; then
+  zenity --question --title=VALKYRIA --text='VALKYRIA has been installed.' --ok-label=Launch --cancel-label=Close || exit 0
+  action=launch
+fi
+if [ "$action" = launch ]; then exec "$base/current/valkyria"; fi
+exit 0

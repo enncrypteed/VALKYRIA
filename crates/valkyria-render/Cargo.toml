@@ -22,7 +22,7 @@ log.workspace = true
 naga = { version = "24.0", features = ["wgsl-in", "glsl-in", "spv-out"] }
 pollster.workspace = true
 raw-window-handle = "0.6"
-wgpu.workspace = true
+wgpu = { workspace = true, features = ["vulkan-portability"] }
 wgpu-hal = "24.0"
 winit.workspace = true
 zip.workspace = true

@@ -80,45 +80,20 @@ impl Job {
 }
 
 fn download(url: &str, size: u64) -> Outcome<Vec<u8>> {
-    #[cfg(windows)]
-    let mut cmd = {
-        use std::os::windows::process::CommandExt;
-        let mut c = Command::new(
-            PathBuf::from(std::env::var_os("SystemRoot").ok_or("Windows directory missing")?).join("System32/curl.exe"),
-        );
-        c.creation_flags(0x0800_0000);
-        c
-    };
-    #[cfg(not(windows))]
-    let mut cmd = Command::new("curl");
-    let output = cmd
-        .args([
-            "--disable",
-            "--proto",
-            "=https",
-            "--fail",
-            "--silent",
-            "--show-error",
-            "--connect-timeout",
-            "10",
-            "--max-time",
-            "60",
-            "--retry",
-            "2",
-            "--max-filesize",
-            &size.to_string(),
-            url,
-        ])
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|e| format!("Cannot run curl: {e}"))?;
-    if !output.status.success() {
-        return Err(format!(
-            "Mojang download failed (curl {}). Check your connection and retry.",
-            output.status.code().unwrap_or(-1)
-        ));
+    if !url.starts_with("https://") {
+        return Err("Minecraft downloads require HTTPS.".into());
     }
-    Ok(output.stdout)
+    let mut attempts = 0;
+    loop {
+        match valkyria_http::download(url, Duration::from_secs(60), size) {
+            Ok(data) => return Ok(data),
+            Err(error) if attempts >= 2 => return Err(format!("Mojang download failed: {error}")),
+            Err(_) => {
+                attempts += 1;
+                thread::sleep(Duration::from_secs(attempts));
+            }
+        }
+    }
 }
 
 fn matches(bytes: &[u8], hash: &str, size: u64) -> bool {

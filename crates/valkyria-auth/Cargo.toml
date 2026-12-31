@@ -8,6 +8,7 @@ description = "Minecraft 1.8.9 authentication, session management, and protocol 
 
 
 [dependencies]
+valkyria-http = { path = "../valkyria-http" }
 aes = "0.8"
 cfb8 = "0.8"
 cipher = "0.4"

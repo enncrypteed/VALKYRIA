@@ -3,7 +3,7 @@
 //! contain our own identity at verification, never other players' names.
 use valkyria_auth::{
     AccountSession,
-    live_oauth::{CurlHttpTransport, HttpRequest, HttpTransport, build_join_server_http_request},
+    live_oauth::{SystemHttpTransport, HttpRequest, HttpTransport, build_join_server_http_request},
     session::SessionJoinRequest,
 };
 use valkyria_ui::overlay_ui::wardrobe::{ITEMS, COLLECTION, Item, Outfit};
@@ -171,7 +171,7 @@ impl Badges {
         if std::thread::Builder::new()
             .name("tab-presence".into())
             .spawn(move || {
-                let http = CurlHttpTransport::new(8);
+                let http = SystemHttpTransport::new(8);
                 run(&http, &room, &account, &stop, &send, outfit);
             })
             .is_ok()

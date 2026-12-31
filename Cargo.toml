@@ -15,6 +15,7 @@ members = [
     "crates/valkyria-settings",
     "crates/valkyria-audio",
     "crates/valkyria-ui",
+    "crates/valkyria-http",
     "crates/valkyria-auth",
     "crates/valkyria-launcher",
     "crates/valkyria-particles",

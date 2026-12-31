@@ -17,6 +17,7 @@ default = ["desktop"]
 desktop = ["dep:flate2", "dep:resvg", "dep:valkyria-models", "dep:raw-window-handle", "dep:valkyria-ui", "dep:glam", "dep:eframe", "dep:image", "dep:jiff", "dep:sha1"]
 
 [dependencies]
+valkyria-http = { path = "../valkyria-http" }
 flate2 = { workspace = true, optional = true }
 resvg = { version = "0.47", default-features = false, optional = true }
 valkyria-models = { path = "../valkyria-models", optional = true }

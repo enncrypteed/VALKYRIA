@@ -6,7 +6,6 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::hash::{BuildHasherDefault, DefaultHasher, Hash, Hasher};
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Condvar, Mutex};
@@ -1158,7 +1157,6 @@ fn save_skin_files_with_url(
     Ok(())
 }
 
-/// Validate that a URL uses http(s) before invoking `curl` (prevents option/scheme injection).
 fn is_safe_http_url(url: &str) -> bool {
     (url.starts_with("https://") || url.starts_with("http://"))
         && !url.bytes().any(|b| b.is_ascii_control() || b == b' ')
@@ -1175,28 +1173,9 @@ fn http_get_bytes(url: &str) -> Option<Vec<u8>> {
     } else {
         url
     };
-    let mut curl = Command::new("curl");
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        curl.creation_flags(0x08000000);
-    }
-    let output = curl.args([
-            "--silent",
-            "--show-error",
-            "--fail",
-            "--location",
-            "--max-time",
-            "8",
-            "--",
-            url,
-        ])
-        .output()
-        .ok()?;
-    if !output.status.success() || output.stdout.is_empty() {
-        return None;
-    }
-    Some(output.stdout)
+    valkyria_http::download(url, std::time::Duration::from_secs(8), 4 * 1024 * 1024)
+        .ok()
+        .filter(|data| !data.is_empty())
 }
 
 fn fetch_mojang_skin(uuid: [u8; 16], cache_dir: &Path) -> Option<ResolvedPlayerSkin> {

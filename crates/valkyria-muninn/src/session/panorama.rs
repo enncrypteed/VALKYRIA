@@ -194,7 +194,11 @@ impl Panorama {
                 {
                     std::process::Command::new("explorer.exe").arg(target).spawn()
                 }
-                #[cfg(not(windows))]
+                #[cfg(target_os = "macos")]
+                {
+                    std::process::Command::new("/usr/bin/open").arg(target).spawn()
+                }
+                #[cfg(not(any(windows, target_os = "macos")))]
                 {
                     std::process::Command::new("xdg-open").arg(target).spawn()
                 }

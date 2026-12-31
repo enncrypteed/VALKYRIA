@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 
 use eframe::egui;
 use valkyria_auth::live_oauth::{
-    AccountStore, CurlHttpTransport, DeviceTokenPollOutcome, LiveAuthClient, MinecraftAccount,
+    AccountStore, SystemHttpTransport, DeviceTokenPollOutcome, LiveAuthClient, MinecraftAccount,
     PkceChallenge, default_machine_cache_key,
 };
 use valkyria_core::game_paths::{GamePaths, minecraft_dir};
@@ -54,12 +54,19 @@ enum GameRenderer {
     Vulkan,
     #[cfg(windows)]
     Dx12,
+    #[cfg_attr(not(target_os = "macos"), default)]
+    #[cfg_attr(not(target_os = "macos"), serde(other))]
+    VulkanFast,
+    #[cfg(target_os = "macos")]
     #[default]
     #[serde(other)]
-    VulkanFast,
+    Metal,
 }
 
 impl GameRenderer {
+    #[cfg(target_os = "macos")]
+    const CHOICES: &'static [Self] = &[Self::Metal, Self::Auto];
+    #[cfg(not(target_os = "macos"))]
     const CHOICES: &'static [Self] = &[
         Self::VulkanFast,
         Self::Vulkan,
@@ -75,6 +82,8 @@ impl GameRenderer {
             #[cfg(windows)]
             Self::Dx12 => "DirectX 12 (wgpu)",
             Self::Auto => "Auto (wgpu)",
+            #[cfg(target_os = "macos")]
+            Self::Metal => "Metal (wgpu)",
         }
     }
 
@@ -85,6 +94,8 @@ impl GameRenderer {
             #[cfg(windows)]
             Self::Dx12 => "Use DirectX 12 on Windows.",
             Self::Auto => "Let wgpu choose the graphics API.",
+            #[cfg(target_os = "macos")]
+            Self::Metal => "Use Metal on macOS.",
         }
     }
 
@@ -98,6 +109,8 @@ impl GameRenderer {
             #[cfg(windows)]
             Self::Dx12 => "dx12",
             Self::Auto => "auto",
+            #[cfg(target_os = "macos")]
+            Self::Metal => "metal",
         };
         cmd.env("VALKYRIA_BACKEND", backend)
             .env("VALKYRIA_VK_FAST", if self == Self::VulkanFast { "1" } else { "0" });
@@ -219,10 +232,31 @@ fn detect_root_dir() -> PathBuf {
     {
         return repo.to_owned();
     }
+    // A macOS application bundle and a Linux installation can be read-only.
+    #[cfg(target_os = "macos")]
+    if let Some(home) = std::env::var_os("HOME").filter(|h| !h.is_empty()) {
+        return PathBuf::from(home).join("Library/Application Support/VALKYRIA");
+    }
+    #[cfg(target_os = "linux")]
+    if let Some(data) = std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| std::env::var_os("HOME").filter(|h| !h.is_empty())
+            .map(|home| PathBuf::from(home).join(".local/share")))
+    {
+        return data.join("valkyria");
+    }
     bin.to_owned()
 }
 
 fn find_client_binary(root_dir: &Path) -> Option<(PathBuf, &'static str)> {
+    // Prefer the binary shipped next to this launcher over a stale data copy.
+    if let Ok(exe) = std::env::current_exe() {
+        let sibling = exe.with_file_name(CLIENT_BIN_NAME);
+        if sibling.is_file() {
+            return Some((sibling, "Release"));
+        }
+    }
     let installed = root_dir.join(CLIENT_BIN_NAME);
     if installed.is_file() {
         return Some((installed, "Release"));
@@ -233,14 +267,6 @@ fn find_client_binary(root_dir: &Path) -> Option<(PathBuf, &'static str)> {
         .join(CLIENT_BIN_NAME);
     if release.exists() {
         return Some((release, "Release Fat-LTO"));
-    }
-    if let Ok(exe) = std::env::current_exe()
-        && let Some(dir) = exe.parent()
-    {
-        let sibling = dir.join(CLIENT_BIN_NAME);
-        if sibling.exists() {
-            return Some((sibling, "Release"));
-        }
     }
     let fast = root_dir.join("target").join("fast").join(CLIENT_BIN_NAME);
     if fast.exists() {
@@ -276,7 +302,11 @@ fn open_folder_in_explorer(path: &Path) {
     {
         let _ = Command::new("explorer.exe").arg(path).spawn();
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    {
+        let _ = Command::new("/usr/bin/open").arg(path).spawn();
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
     {
         let _ = Command::new("xdg-open").arg(path).spawn();
     }
@@ -315,6 +345,10 @@ impl LauncherConfig {
                     serde_json::from_value::<Self>(data)
                 });
                 let mut cfg = parsed.map_err(|e| format!("Invalid launcher settings: {e}"))?;
+                #[cfg(target_os = "macos")]
+                if !GameRenderer::CHOICES.contains(&cfg.game_renderer) {
+                    cfg.game_renderer = GameRenderer::default();
+                }
                 cfg.active_account_id = cfg.active_account_id.filter(|id| id.starts_with("ms:"));
                 if cfg.client_jar == "client.zip" {
                     cfg.client_jar.clear();
@@ -881,7 +915,36 @@ impl Session {
     }
 }
 
+fn check_bundle() -> Outcome<()> {
+    let root = detect_root_dir();
+    let local = root.join(".local");
+    fs::create_dir_all(&local).map_err(|e| format!("{}: {e}", local.display()))?;
+    let client = std::env::current_exe().map_err(|e| e.to_string())?.with_file_name(CLIENT_BIN_NAME);
+    let mut command = Command::new(&client);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x0800_0000);
+    }
+    let output = command.arg("--version").current_dir(&root).output()
+        .map_err(|e| format!("{}: {e}", client.display()))?;
+    let version = String::from_utf8_lossy(&output.stdout);
+    if !output.status.success() || version.trim() != "VALKYRIA Muninn (Minecraft 1.8.9)" {
+        return Err(format!("Unexpected client in {}", client.display()));
+    }
+    println!("{} / {}", version.trim(), GameRenderer::default().label());
+    println!("Data: {}", local.display());
+    Ok(())
+}
+
 fn main() -> eframe::Result<()> {
+    if std::env::args_os().nth(1).is_some_and(|arg| arg == "--check-bundle") {
+        if let Err(message) = check_bundle() {
+            eprintln!("{message}");
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
     view::run()
 }
 #[cfg(test)]
@@ -1090,6 +1153,8 @@ mod tests {
             #[cfg(windows)]
             (GameRenderer::Dx12, "dx12", "0", None),
             (GameRenderer::Auto, "auto", "0", None),
+            #[cfg(target_os = "macos")]
+            (GameRenderer::Metal, "metal", "0", None),
         ] {
             let mut cmd = Command::new("client");
             renderer.apply(&mut cmd, "card");
@@ -1100,7 +1165,7 @@ mod tests {
             assert_eq!(env(valkyria_core::gpu::DEVICE_ENV), gpu);
         }
         let unknown: LauncherConfig = serde_json::from_str(r#"{"game_renderer":"unknown"}"#).unwrap();
-        assert_eq!(unknown.game_renderer, GameRenderer::VulkanFast);
+        assert_eq!(unknown.game_renderer, GameRenderer::default());
     }
 
     #[test]

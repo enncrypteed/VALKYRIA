@@ -1,0 +1,11 @@
+[package]
+name = "valkyria-http"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+description = "Shared blocking HTTP transport for VALKYRIA"
+
+[dependencies]
+ureq = { version = "3.6.1", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "gzip"] }
+rustls = { version = "0.23.48", default-features = false, features = ["ring", "std", "tls12"] }

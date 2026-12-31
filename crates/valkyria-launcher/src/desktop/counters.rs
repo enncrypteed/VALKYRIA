@@ -4,7 +4,7 @@ use valkyria_auth::live_oauth::{HttpRequest, HttpTransport};
 
 fn post(payload: serde_json::Value) {
     if let Ok(request) = HttpRequest::post_json("https://valkclient.com/valk/v1/event", &payload) {
-        let _ = CurlHttpTransport::new(4).execute(&request);
+        let _ = SystemHttpTransport::new(4).execute(&request);
     }
 }
 

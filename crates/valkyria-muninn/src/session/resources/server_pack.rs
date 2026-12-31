@@ -253,27 +253,14 @@ fn download_server_resource_pack(url: &str, hash: &str, request_gen: u64) -> Res
     }
     let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
     let tmp = cache_dir.join(format!("{file_stem}.{}.{request_gen}.{seq}.tmp", std::process::id()));
-    let status = std::process::Command::new("curl")
-        .args([
-            "--silent",
-            "--show-error",
-            "--fail",
-            "--location",
-            "--max-filesize",
-            "52428800",
-            "--max-time",
-            "30",
-            "--output",
-        ])
-        .arg(&tmp)
-        .arg("--")
-        .arg(url)
-        .status();
+    let status = valkyria_http::download(url, std::time::Duration::from_secs(30), 50 * 1024 * 1024)
+        .and_then(|bytes| std::fs::write(&tmp, bytes).map_err(|e| e.to_string()));
     match status {
-        Ok(s) if s.success() && verify_file(&tmp) => {
+        Ok(()) if verify_file(&tmp) => {
             if std::fs::rename(&tmp, &dest).is_err() {
-                let _ = std::fs::copy(&tmp, &dest);
+                let copied = std::fs::copy(&tmp, &dest);
                 let _ = std::fs::remove_file(&tmp);
+                copied.map_err(|_| hash.to_owned())?;
             }
             Ok((dest, hash.to_owned()))
         }

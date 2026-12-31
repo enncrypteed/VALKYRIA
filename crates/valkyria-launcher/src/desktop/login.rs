@@ -66,7 +66,7 @@ impl Login {
     }
     pub fn refresh(acct: MinecraftAccount) -> Self {
         Self::spawn(true, move |_, _| {
-            LiveAuthClient::for_provider(&acct.provider, CurlHttpTransport::default())
+            LiveAuthClient::for_provider(&acct.provider, SystemHttpTransport::default())
                 .refresh_account_at(&acct, valkyria_auth::live_oauth::current_unix_timestamp())
                 .map_err(message)
         })
@@ -76,7 +76,7 @@ impl Login {
             if let Some(id) = azure {
                 return redirect(&id, tx, cancel);
             }
-            let client = LiveAuthClient::live_connect(CurlHttpTransport::default());
+            let client = LiveAuthClient::live_connect(SystemHttpTransport::default());
             let device = client.start_device_code_flow().map_err(message)?;
             let deadline = Instant::now() + Duration::from_secs(device.expires_in);
             tx.send(Event::Prompt(
@@ -214,7 +214,7 @@ fn redirect(id: &str, tx: &mpsc::Sender<Event>, cancel: &AtomicBool) -> Outcome<
         drop(listener);
         let code = get("code").ok_or("Microsoft sign-in was cancelled.")?;
         tx.send(Event::CheckingProfile).map_err(|_| "Cancelled")?;
-        let client = LiveAuthClient::new(id.to_owned(), CurlHttpTransport::default());
+        let client = LiveAuthClient::new(id.to_owned(), SystemHttpTransport::default());
         return client
             .exchange_azure_auth_code(code, &uri, &pkce.verifier)
             .and_then(|t| client.complete_minecraft_auth(&t))

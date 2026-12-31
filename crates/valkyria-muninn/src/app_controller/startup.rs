@@ -46,7 +46,7 @@ pub(crate) fn load_saved_online_session(account_uuid: Option<&str>) -> Option<Ac
         );
         let client = valkyria_auth::live_oauth::LiveAuthClient::for_provider(
             &account.provider,
-            valkyria_auth::live_oauth::CurlHttpTransport::default(),
+            valkyria_auth::live_oauth::SystemHttpTransport::default(),
         );
         match client.refresh_account_at(
             &account,

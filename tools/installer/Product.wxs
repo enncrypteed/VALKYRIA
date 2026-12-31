@@ -1,0 +1,58 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="VALKYRIA" Manufacturer="VALKYRIA" Version="$(var.Version)"
+           Scope="perUser" ProductCode="$(var.Product)" UpgradeCode="9164014A-8A93-4435-A194-ED71D99ED7F9"
+           InstallerVersion="500" Compressed="yes" Language="1033">
+    <SummaryInformation Description="VALKYRIA for Windows" />
+    <MajorUpgrade AllowSameVersionUpgrades="yes" Schedule="afterInstallInitialize"
+                  DowngradeErrorMessage="A newer VALKYRIA version is already installed." />
+    <Media Id="1" Cabinet="VALKYRIA.cab" CompressionLevel="medium" />
+    <Icon Id="Valkyria.ico" SourceFile="$(var.Icon)" />
+    <Property Id="ARPPRODUCTICON" Value="Valkyria.ico" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+    <Property Id="SAVEDINSTALLFOLDER" Secure="yes">
+      <RegistrySearch Id="InstalledPath" Root="HKCU" Key="Software\VALKYRIA\Installer"
+                      Name="Location" Type="raw" Bitness="always64" />
+    </Property>
+    <SetProperty Id="INSTALLFOLDER" Value="[SAVEDINSTALLFOLDER]" Before="CostFinalize"
+                 Sequence="both" Condition="SAVEDINSTALLFOLDER AND NOT INSTALLFOLDER" />
+    <SetProperty Id="ARPINSTALLLOCATION" Value="[INSTALLFOLDER]" After="CostFinalize" Sequence="execute" />
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="UserPrograms" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="VALKYRIA">
+          <Component Id="Application" Guid="66D89870-ADF5-482F-9509-E64270969E47">
+            <RegistryValue Root="HKCU" Key="Software\VALKYRIA\Installer" Name="Location"
+                           Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
+            <RegistryValue Root="HKCU" Key="Software\VALKYRIA\Installer" Name="Product" Type="string" Value="[ProductCode]" />
+            <File Id="Launcher" Source="$(var.Client)\VALKYRIA Launcher.exe" />
+            <File Id="Client" Source="$(var.Client)\valkyria-muninn.exe" />
+            <File Id="License" Source="$(var.Client)\LICENSE" />
+            <File Id="LicenseRu" Source="$(var.Client)\LICENSE.ru.txt" />
+            <File Id="Geologica" Source="$(var.Client)\geologica-OFL.txt" />
+            <File Id="Inter" Source="$(var.Client)\Inter-OFL.txt" />
+            <File Id="Manrope" Source="$(var.Client)\Manrope-OFL.txt" />
+            <File Id="Onest" Source="$(var.Client)\onest-OFL.txt" />
+            <File Id="Unbounded" Source="$(var.Fonts)\Unbounded-OFL.txt" />
+            <RemoveFolder Id="RemoveEmptyApplicationFolder" On="uninstall" />
+          </Component>
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="DesktopFolder">
+      <Component Id="DesktopLink" Guid="36B734F9-C861-4AB3-BE18-7C136D689995" Condition="DESKTOPLINK=1" Transitive="yes">
+        <Shortcut Id="DesktopShortcut" Name="VALKYRIA" Target="[#Launcher]" WorkingDirectory="INSTALLFOLDER" />
+        <RegistryValue Root="HKCU" Key="Software\VALKYRIA\Installer" Name="DesktopLink" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Component Id="StartLink" Guid="BDDECF99-66CE-4A2F-B1F2-40F0E741DA64" Condition="STARTLINK=1" Transitive="yes">
+        <Shortcut Id="StartShortcut" Name="VALKYRIA" Target="[#Launcher]" WorkingDirectory="INSTALLFOLDER" />
+        <RegistryValue Root="HKCU" Key="Software\VALKYRIA\Installer" Name="StartLink" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+    <Feature Id="Main" Title="VALKYRIA" Level="1">
+      <ComponentRef Id="Application" />
+      <ComponentRef Id="DesktopLink" />
+      <ComponentRef Id="StartLink" />
+    </Feature>
+  </Package>
+</Wix>
